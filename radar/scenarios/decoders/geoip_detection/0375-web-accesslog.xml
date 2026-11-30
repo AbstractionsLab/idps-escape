@@ -52,8 +52,8 @@
     <type>web-log</type>
     <parent>web-accesslog</parent>
     <prematch>^\S+:\S+ \S+ .+RADAR country="</prematch>
-    <regex>^\S+ (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)"</regex>
-    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city</order>
+    <regex>^\S+ (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)" lat="\S*" lon="\S*" origin_agent_id="(\S*)" origin_agent_name="(\S*)"</regex>
+    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>
 
 <!-- RADAR: two IPs / domain:port+IP format -->
@@ -61,8 +61,8 @@
     <type>web-log</type>
     <parent>web-accesslog</parent>
     <prematch>^\d+.\d+.\d+.\d+ \d+.\d+.\d+.\d+ .+RADAR country="</prematch>
-    <regex>^(\S+) (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)"</regex>
-    <order>srcip2, srcip, protocol, url, id, radar_country, radar_region, radar_city</order>
+    <regex>^(\S+) (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)" lat="\S*" lon="\S*" origin_agent_id="(\S*)" origin_agent_name="(\S*)"</regex>
+    <order>srcip2, srcip, protocol, url, id, radar_country, radar_region, radar_city, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>
 
 <!-- RADAR: domain + IP format -->
@@ -70,8 +70,8 @@
     <type>web-log</type>
     <parent>web-accesslog</parent>
     <prematch>^\S+.\D+ \S+ .+RADAR country="</prematch>
-    <regex>^\S+ (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)"</regex>
-    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city</order>
+    <regex>^\S+ (\S+) .+"(\w+) (\S+) HTTP\S+" (\d+) .+RADAR country="(\S*)" region="(\S*)" city="(\S*)" lat="\S*" lon="\S*" origin_agent_id="(\S*)" origin_agent_name="(\S*)"</regex>
+    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>
 
 <!-- RADAR: single IP (catch-all for RADAR lines) -->
@@ -79,8 +79,8 @@
     <type>web-log</type>
     <parent>web-accesslog</parent>
     <prematch>RADAR country="</prematch>
-    <regex>^(\S+) \S+ \S+ \.*[\S+ \S\d+] "(\w+) (\S+) HTTP\S+" (\d+) \.+RADAR country="(\S*)" region="(\S*)" city="(\S*)"</regex>
-    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city</order>
+    <regex>^(\S+) \S+ \S+ \.*[\S+ \S\d+] "(\w+) (\S+) HTTP\S+" (\d+) \.+RADAR country="(\S*)" region="(\S*)" city="(\S*)" lat="\S*" lon="\S*" origin_agent_id="(\S*)" origin_agent_name="(\S*)"</regex>
+    <order>srcip, protocol, url, id, radar_country, radar_region, radar_city, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>
 
 <decoder name="web-accesslog-domain">

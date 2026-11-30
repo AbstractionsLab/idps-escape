@@ -83,6 +83,18 @@ def drop_old(asn_hist, asn_set, now_sec: int) -> None:
             asn_set.discard(old_asn)
 
 
+_AGENT_ID_BAD = re.compile(r"[^0-9]")
+_AGENT_NAME_BAD = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def origin_agent_from_alert(alert: dict) -> tuple:
+    """(agent_id, agent_name) of the agent that produced the alert being enriched"""
+    agent = (alert or {}).get("agent") or {}
+    agent_id = _AGENT_ID_BAD.sub("", str(agent.get("id") or ""))
+    agent_name = _AGENT_NAME_BAD.sub("_", str(agent.get("name") or ""))
+    return agent_id, agent_name
+
+
 def format_radar_tail(fields: dict) -> str:
     return (
         f" RADAR outcome='{fields['outcome']}' asn='{fields['asn']}' "
@@ -90,7 +102,9 @@ def format_radar_tail(fields: dict) -> str:
         f"country='{fields['country']}' region='{fields['region']}' city='{fields['city']}' "
         f"geo_velocity_kmh='{fields['geo_velocity_kmh']:.3f}' "
         f"country_change_i='{fields['country_change_i']}' "
-        f"asn_novelty_i='{fields['asn_novelty_i']}'"
+        f"asn_novelty_i='{fields['asn_novelty_i']}' "
+        f"origin_agent_id='{fields.get('origin_agent_id', '')}' "
+        f"origin_agent_name='{fields.get('origin_agent_name', '')}'"
     )
 
 
@@ -100,7 +114,8 @@ class RadarEnricher:
         self.city_reader = city_reader
         self.asn_reader = asn_reader
 
-    def enrich(self, username: str, ip: str, event_ts: float, outcome: str) -> dict:
+    def enrich(self, username: str, ip: str, event_ts: float, outcome: str,
+               origin_agent_id: str = "", origin_agent_name: str = "") -> dict:
         event_ts_i = int(event_ts)
         country, region, city, lat, lon, asn = geo_lookup(self.city_reader, self.asn_reader, ip)
 
@@ -149,6 +164,8 @@ class RadarEnricher:
             "geo_velocity_kmh": geo_velocity_kmh,
             "country_change_i": country_change_i,
             "asn_novelty_i": asn_novelty_i,
+            "origin_agent_id": origin_agent_id,
+            "origin_agent_name": origin_agent_name,
         }
         fields["tail"] = format_radar_tail(fields)
         return fields

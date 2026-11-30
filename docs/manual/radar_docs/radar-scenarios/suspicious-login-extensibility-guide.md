@@ -11,8 +11,8 @@ The suspicious login detection system (SRS-051) is designed with protocol-agnost
 ### Current implementation
 
 - **Protocol**: SSH authentication, plus Office 365 login failures
-- **Rule IDs**: 210013, 210020–210022 (SSH failed-burst, impossible-travel, correlation); 210030–210031 (O365 login failure, O365 brute force); 210039–210041 for off-hours alerts (AD catch-all, model mode, rule mode)
-- **Base rules**: 5760 (failed), 5715 (success)
+- **Rule IDs**: 210013–210014, 210020–210022 (SSH failed-burst, failed-burst on non-existent user names, impossible-travel, correlation); 210030–210031 (O365 login failure, O365 brute force); 210039–210041 for off-hours alerts (AD catch-all, model mode, rule mode)
+- **Base rules**: 5760 (failed), 5710 (non-existent user), 5715 (success)
 - **Scenario name**: `suspicious_login`
 
 ---
@@ -302,9 +302,9 @@ Use Wazuh decoders to normalize these fields during log ingestion.
 
 ## Common pitfalls
 
-1. **Forgetting GeoIP enrichment**: Impossible travel rules require `radar_country_change_i` and `radar_geo_velocity_kmh` fields. Ensure the manager-side enrichment integration (`custom-radar-enrich`, see the [suspicious login manual setup](./suspicious_login_explained.md#manager-side-setup)) is deployed and enriches the protocol's log lines; it parses only SSH lines today.
+1. **Forgetting GeoIP enrichment**: Impossible travel rules require `radar_country_change_i` and `radar_geo_velocity_kmh` fields. Ensure the manager-side enrichment integration (`custom-radar-enrich`, see the [suspicious login manual setup](./suspicious_login_explained.md#manager-side-setup)) is deployed and enriches the protocol's log lines; it parses only SSH lines today. The enriched line is read back on the manager, so its alert carries agent `000`; the integration appends `origin_agent_id` and `origin_agent_name`, and your `-with-radar` decoders must extract them as `radar_origin_agent_id` and `radar_origin_agent_name`, or the active response cannot find the endpoint the login happened on.
 
-2. **Rule ID conflicts**: Use a new range for each protocol. SSH uses 210013, 210020–210022, 210030–210031 and 210039–210041; the examples here use 210023–210027 for RDP and 210028 for web. Check `a3-suspicious-login.xml` before picking a range.
+2. **Rule ID conflicts**: Use a new range for each protocol. SSH uses 210013–210014, 210020–210022, 210030–210031 and 210039–210041; the examples here use 210023–210027 for RDP and 210028 for web. Check `a3-suspicious-login.xml` before picking a range.
 
 3. **Decoder parent mismatches**: Ensure decoder `<parent>` references match the actual log format parent decoder.
 

@@ -5,6 +5,11 @@ Cases, and what each one should produce:
 
   burst          6 failed logins in 60s, same user,
                  same country                          -> 210013 (level 8)
+  invalid_burst  7 login attempts in 60s for a user
+                 that does not exist on the agent,
+                 written as sshd writes them ("Invalid
+                 user" + "Failed password for invalid
+                 user")                                -> 210014 (level 8)
   travel         3 successful logins,
                  Poland->USA->Australia                 -> 210021 (level 10)
   failed_travel  3 failed logins,
@@ -31,6 +36,7 @@ CONFIG = {
     "key_success": "ED25519 SHA256:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
     "fail_threshold": 5,
     "fail_margin": 1,
+    "invalid_burst_attempts": 7,
     "burst_window_seconds": 60,
     "baseline_age_hours": 24,
     "composite_success_delay_seconds": 30,
@@ -45,6 +51,7 @@ USERS = {
     "composite": "test03",
     "benign": "test04",
     "failed_travel": "test05",
+    "invalid_burst": "radar-nouser06",
 }
 
 BURST_IPS = ["185.220.101.1", "185.220.101.2", "185.220.101.3",
@@ -59,6 +66,9 @@ FAILED_TRAVEL_IPS = [
     ("USA", "4.2.2.3"),
     ("Australia", "203.2.75.30"),
 ]
+INVALID_BURST_IPS = ["185.220.102.1", "185.220.102.2", "185.220.102.3",
+                     "185.220.102.4", "185.220.102.5", "185.220.102.6",
+                     "185.220.102.7"]
 COMPOSITE_BASELINE_IP = "212.27.48.10"
 COMPOSITE_BURST_IPS = ["45.155.204.10", "45.155.204.11", "45.155.204.12",
                        "45.155.204.13", "45.155.204.14", "45.155.204.15"]
@@ -103,6 +113,17 @@ def _append(line, log_path, sudo_tee):
 
 def _line(user, srcip, outcome, ts, cfg):
     ts_str = ts.strftime("%b %d %H:%M:%S")
+    if outcome == "invalid":
+        # sshd writes this when the user name does not exist on the host (rule 5710)
+        return (
+            f"{ts_str} {cfg['hostname']} sshd[{cfg['sshd_pid']}]: Invalid user "
+            f"{user} from {srcip} port {cfg['fail_port']}"
+        )
+    if outcome == "invalid_fail":
+        return (
+            f"{ts_str} {cfg['hostname']} sshd[{cfg['sshd_pid']}]: Failed password for "
+            f"invalid user {user} from {srcip} port {cfg['fail_port']} ssh2"
+        )
     if outcome == "fail":
         return (
             f"{ts_str} {cfg['hostname']} sshd[{cfg['sshd_pid']}]: Failed password for "
@@ -141,6 +162,20 @@ def case_burst(em, cfg):
         em.send(user, ip, "fail")
         em.pause(step)
     em.send(user, BURST_IPS[0], "success")
+
+
+def case_invalid_burst(em, cfg):
+    user = USERS["invalid_burst"]
+    n = min(cfg["invalid_burst_attempts"], len(INVALID_BURST_IPS))
+    window = cfg["burst_window_seconds"]
+    print(f"invalid_burst: {n} login attempts in {window}s for non-existent user {user} -> expect 210014 at level 8")
+    print(f"    the user must not exist on the agent; each attempt writes the two lines sshd writes")
+    step = max(1, window // (n + 1))
+    print(f"    writing one attempt every {step}s (about {n * step}s)...")
+    for ip in INVALID_BURST_IPS[:n]:
+        em.send(user, ip, "invalid")
+        em.send(user, ip, "invalid_fail")
+        em.pause(step)
 
 
 def case_travel(em, cfg):
@@ -189,6 +224,7 @@ def case_benign(em, cfg):
 
 CASES = {
     "burst": case_burst,
+    "invalid_burst": case_invalid_burst,
     "travel": case_travel,
     "failed_travel": case_failed_travel,
     "composite": case_composite,
@@ -199,6 +235,11 @@ EXPECT = {
     "burst": {
         "src_ips": BURST_IPS,
         "present": [{"rule": "210013", "level": 8}],
+        "absent": ["210022"],
+    },
+    "invalid_burst": {
+        "src_ips": INVALID_BURST_IPS,
+        "present": [{"rule": "210014", "level": 8}],
         "absent": ["210022"],
     },
     "travel": {
@@ -219,7 +260,7 @@ EXPECT = {
     "benign": {
         "src_ips": BENIGN_IPS,
         "present": [],
-        "absent": ["210013", "210020", "210021", "210022"],
+        "absent": ["210013", "210014", "210020", "210021", "210022"],
     },
 }
 

@@ -32,7 +32,7 @@ The enriched entries in `/var/ossec/logs/radar/enriched_auth.log` are parsed by 
 The parsed events are then evaluated by rules defined in `scenarios/rules/suspicious_login/`, namely rules starting with `210XXX`. These rules implement the **signature-based detection logic**, including:
 
 - **Failed-login bursts**  
-  Rules that detect repeated failed SSH authentication attempts within a defined time window (e.g., multiple failures for the same user in a short period).
+  Rules that detect repeated failed SSH authentication attempts within a defined time window (e.g., multiple failures for the same user in a short period). Rule 210013 counts failures for existing users, and rule 210014 counts failed attempts against users that do not exist on the endpoint (at least 5 in 60 seconds from the same endpoint, `radar_origin_agent_id`).
 
 - **Impossible travel / abnormal geo-velocity**  
   Rules that use the geo-velocity information produced by the manager-side enrichment integration to detect login patterns that are not physically plausible (e.g., logins from distant countries within an unrealistically short time frame).

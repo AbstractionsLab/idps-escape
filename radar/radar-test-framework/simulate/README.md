@@ -15,7 +15,7 @@ endpoint.
 | Scenario | Script | Method | Target rules |
 |----------|--------|--------|--------------|
 | `geoip_detection` | `scenarios/geoip_detection.py` | SSH success log entry from non-whitelisted IP | 100900, 100901, 100902, 100903 |
-| `suspicious_login` | `scenarios/suspicious_login.py` | SSH failure burst + success from diverse IPs | 210013, 210020, 210021, 210022 |
+| `suspicious_login` | `scenarios/suspicious_login.py` | SSH failure bursts (existing and non-existent user), successes and failures from diverse IPs | 210013, 210014, 210020, 210021, 210022 |
 | `log_volume` | `scenarios/log_volume.py` | Exponential filesystem growth in monitored directory | 100309 |
 | `scanning_detection` | `scenarios/scanning_detection.py` | Volumetric requests, suspicious HTTP method, from distinct IPs | web scanning/enumeration rules |
 | `suspicious_login` (anomaly side) | `scenarios/inject_ad_alert.py` | Posts one off-hour anomaly for a user to the RADAR webhook, as the detector's monitor would. Run on the manager host, not the agent | 210040 |

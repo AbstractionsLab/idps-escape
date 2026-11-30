@@ -8,6 +8,13 @@
     <group>authentication_failures,brute_force</group>
   </rule>
 
+  <rule id="210014" level="8" timeframe="60" frequency="5">
+    <if_matched_sid>5710</if_matched_sid>
+    <same_field>radar_origin_agent_id</same_field>
+    <description>RADAR SuspiciousLogin: failed-burst on non-existent user names (≥5 in 60s)</description>
+    <group>authentication_failures,brute_force,invalid_login</group>
+  </rule>
+
   <!-- 2) Rule for impossible travel -->
   <rule id="210020" level="10">
     <if_group>authentication_failed</if_group>

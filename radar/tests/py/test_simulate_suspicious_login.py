@@ -55,7 +55,7 @@ def test_every_expected_present_rule_has_a_level(mod):
             assert "rule" in entry and "level" in entry, name
 
 
-@pytest.mark.parametrize("name", ["burst", "travel", "failed_travel", "composite", "benign"])
+@pytest.mark.parametrize("name", ["burst", "invalid_burst", "travel", "failed_travel", "composite", "benign"])
 def test_case_output_mentions_every_expected_src_ip(mod, recorder, emitter, name):
     mod.CASES[name](emitter, mod.CONFIG)
     all_lines = "\n".join(line for line, _, _ in recorder)
@@ -81,6 +81,33 @@ def test_burst_writes_threshold_plus_margin_fails_then_one_success(mod, recorder
 
     assert f"Accepted publickey for {mod.USERS['burst']}" in success_line
     assert f"from {mod.BURST_IPS[0]} port {mod.CONFIG['success_port']}" in success_line
+
+
+def test_invalid_burst_writes_both_sshd_lines_per_attempt_for_a_nonexistent_user(mod, recorder, emitter):
+    mod.case_invalid_burst(emitter, mod.CONFIG)
+    n = mod.CONFIG["invalid_burst_attempts"]
+    assert n == 7
+    assert len(recorder) == 2 * n
+    user = mod.USERS["invalid_burst"]
+    port = mod.CONFIG["fail_port"]
+    for i in range(n):
+        invalid_line, _, _ = recorder[2 * i]
+        failed_line, _, _ = recorder[2 * i + 1]
+        ip = mod.INVALID_BURST_IPS[i]
+        assert invalid_line.endswith(f"sshd[{mod.CONFIG['sshd_pid']}]: Invalid user {user} from {ip} port {port}")
+        assert f"Failed password for invalid user {user} from {ip} port {port} ssh2" in failed_line
+
+
+def test_invalid_burst_user_differs_from_every_other_case_user(mod):
+    # the case only works for a name that does not exist on the agent
+    others = {u for k, u in mod.USERS.items() if k != "invalid_burst"}
+    assert mod.USERS["invalid_burst"] not in others
+
+
+def test_invalid_burst_ips_all_share_one_subnet_and_differ_from_burst(mod):
+    prefixes = {".".join(ip.split(".")[:3]) for ip in mod.INVALID_BURST_IPS}
+    assert len(prefixes) == 1
+    assert not set(mod.INVALID_BURST_IPS) & set(mod.BURST_IPS)
 
 
 def test_burst_ips_all_share_one_subnet(mod):
@@ -196,7 +223,8 @@ def test_main_batch_mode_runs_every_case_and_writes_expected_line_count(mod, mon
     mod.main()
 
     n = mod.CONFIG["fail_threshold"] + mod.CONFIG["fail_margin"]
-    expected_total = (n + 1) + 3 + 3 + (n + 2) + 2  # burst + travel + failed_travel + composite + benign
+    # burst + invalid_burst + travel + failed_travel + composite + benign
+    expected_total = (n + 1) + 2 * mod.CONFIG["invalid_burst_attempts"] + 3 + 3 + (n + 2) + 2
     assert len(log_path.read_text().splitlines()) == expected_total
 
 

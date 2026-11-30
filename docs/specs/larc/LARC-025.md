@@ -7,7 +7,7 @@ links:
 normative: true
 ref: ''
 release: Alpha
-reviewed: fgrNDgr3tSiG80BrYrhOM5ZSAN_gdGrKHobBd3ZXYEA=
+reviewed: 4ARXWLG0SbeWTAn6ior1B-wGXqmbMnbKL3IWyZN-_wA=
 version: '0.1'
 ---
 
@@ -57,8 +57,10 @@ The updated state is written back before the tail is emitted.
 The original line is appended with a tail and written to `enriched_auth.log`, for example:
 
 ```
-Nov 23 10:15:02 web01 sshd[4242]: Accepted password for alice from 203.0.113.42 port 52111 ssh2 RADAR outcome='success' asn='64500' asn_placeholder_flag='false' country='US' region='California' city='San Francisco' geo_velocity_kmh='450.230' country_change_i='1' asn_novelty_i='0'
+Nov 23 10:15:02 web01 sshd[4242]: Accepted password for alice from 203.0.113.42 port 52111 ssh2 RADAR outcome='success' asn='64500' asn_placeholder_flag='false' country='US' region='California' city='San Francisco' geo_velocity_kmh='450.230' country_change_i='1' asn_novelty_i='0' origin_agent_id='002' origin_agent_name='web01'
 ```
+
+The enriched line is read back on the manager, so its alert carries the manager's agent (`000`). The last two fields record the agent of the alert that was enriched, so the active response can act on the endpoint the login happened on (LARC-026). Agent names are reduced to letters, digits, `.`, `_` and `-` before they are written.
 
 ### 7. Second pass
 
@@ -66,7 +68,7 @@ The manager reads the file as syslog. The `-with-radar` decoders in `radar/scena
 
 ## Web-access path
 
-`custom-radar-web-enrich` handles access-log lines (Apache or Nginx, plain or relayed through rsyslog). It extracts the client address, skips loopback and RFC 1918 addresses, and appends `RADAR country="…" region="…" city="…" lat="…" lon="…"`. It keeps no state and computes no velocity or novelty. The `geoip_detection` web decoders in `0375-web-accesslog.xml` read the tail.
+`custom-radar-web-enrich` handles access-log lines (Apache or Nginx, plain or relayed through rsyslog). It extracts the client address, skips loopback and RFC 1918 addresses, and appends `RADAR country="…" region="…" city="…" lat="…" lon="…" origin_agent_id="…" origin_agent_name="…"`, the last two recording the originating agent as on the authentication path. It keeps no state and computes no velocity or novelty. The `geoip_detection` web decoders in `0375-web-accesslog.xml` read the tail.
 
 ## Failure handling
 

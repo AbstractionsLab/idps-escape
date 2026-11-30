@@ -81,6 +81,7 @@ scenarios:
     signature:
       rule_ids:
         - "210013"
+        - "210014"
         - "210020"
         - "210021"
         - "210022"
@@ -93,7 +94,7 @@ scenarios:
     delta_signature_minutes: 1
     signature_impact: 0.7
     signature_likelihood: 
-      - rule_id: [210013, 210022, 210030, 210031]
+      - rule_id: [210013, 210014, 210022, 210030, 210031]
         weight: 0.6
       - rule_id: [210020, 210021]
         weight: 0.4

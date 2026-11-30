@@ -13,7 +13,7 @@ links:
 normative: true
 ref: ''
 release: Alpha
-reviewed: Ad86-G19CIRoVMptTlVL_2xbY6a9mcJQbDhC3BvjmEI=
+reviewed: yjG4sex_5GnB8830eIiu-ciMoOHxjOrKktjrwHvKQqs=
 version: '0.1'
 ---
 
@@ -42,7 +42,7 @@ An `ad` or `hybrid` alert is processed only if the webhook agent (`WEBHOOK_AGENT
 The scenario's strategy class (`Registry`: `BaseScenario`, `GeoipDetection`, `SuspiciousLogin`, `LogVolume`, `LinuxResourceUtilization`, `ScanningDetection`):
 
 - **Time window**: `delta_signature_minutes` (default 1) before the alert for signature alerts, `delta_ad_minutes` (default 10) for anomaly alerts; `LogVolume` and `LinuxResourceUtilization` use the alert's monitor period, capped at `delta_ad_minutes`.
-- **Effective agent**: the alert's agent for signature alerts; the anomalous agent (`entity_keyword`) for `LogVolume`/`LinuxResourceUtilization`; for `suspicious_login` anomaly alerts, the named user's events on any agent, and the agent that appears most in them.
+- **Effective agent**: for signature alerts, the endpoint the event came from: the alert's agent, except that an alert from the manager (agent `000`) on a line enriched there (LARC-025) takes the endpoint recorded in the line (`radar_origin_agent_id`, `radar_origin_agent_name`, else the tail of `full_log`). The recorded endpoint is trusted only on manager alerts, so an endpoint cannot redirect actions by writing the tag into its own log; the anomalous agent (`entity_keyword`) for `LogVolume`/`LinuxResourceUtilization`; for `suspicious_login` anomaly alerts, the named user's events on any agent, and the agent that appears most in them.
 - **Query**: the indices in `OS_INDEXES` (default `wazuh-alerts-*,wazuh-archives-*`), up to 1000 events, retried while empty (`AR_CONTEXT_QUERY_ATTEMPTS`).
 - **IOCs** from the alert and the context: IPs, users, services, domains, hashes, `radar_country`, `radar_asn`, agent.
 
@@ -69,7 +69,7 @@ The context feeds the email, DECIPHER and the case, never the risk score.
 `ActionExecutor`, for each planned mitigation:
 
 - **Gates**: scenario allowlist (`allowlist_file`, checked once per decision, fail-closed when unreadable); `global.never_block` plus loopback, link-local and the manager's own addresses; supported identifiers only.
-- **Agent**: Wazuh agent ID of the effective agent (`GET /agents?search=`), else the alert's own agent ID.
+- **Agent**: the effective agent's ID when the alert or its context events carry it; else the agent whose name exactly equals the effective agent (`GET /agents?search=`); else the alert's own agent ID, but only when the alert agent is the effective agent. Otherwise no mitigation is sent, so an enriched event never acts on the manager.
 - **Arguments**: `firewall-drop` the target IP; `lock_user_linux.sh` the Linux users named in the alert, never `root` or `protected_users`; `terminate_service.sh` a context service listed in `terminable_services`, else the alert's remote IPv4.
 - **Dispatch**: `PUT /active-response?agents_list=<id>` with command `!<name>`; the agent-side script runs on the endpoint.
 

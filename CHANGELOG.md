@@ -1,3 +1,18 @@
+# 2.2.2 (2026-11-30)
+
+- **Upgrading from 2.2.1**: redeploy the `suspicious_login` and `geoip_detection` decoders together with the `manager-enrichment` scripts (`custom-radar-enrich`, `custom-radar-web-enrich`, `enrichment.py`, `web_enrichment.py`). The new decoders require the `origin_agent_id` / `origin_agent_name` fields the new scripts append; with only one side updated, enriched lines stop decoding and rules 210013, 210014, 210020–210022 and 100900–100903 stop firing without an error.
+- **RADAR new rule 210014 (failed-login burst on non-existent user names)**:
+  - Level 8, at least 5 failed SSH logins within 60 seconds for user names that do not exist on the endpoint, from the same endpoint (stock rule 5710, same `radar_origin_agent_id`). The user names may differ, so the case capturing the use of different usernames is caught too.
+  - Only the enriched copies of the `Failed … for invalid user` lines are counted; the raw lines and sshd's other "invalid user" lines carry no origin agent and are ignored, so each failed password counts once.
+  - Bound to the active response, listed under `suspicious_login` `signature.rule_ids` in `ar.yaml`, and scored with likelihood 0.6 like 210013.
+  - New `invalid_burst` case in the `suspicious_login` simulation script, which expects 210014.
+  - Documented in the rules reference, SRS-051, SRS-059, SWD-026, SWD-034, SWD-039, LARC-035, TST-042, TST-046, the scenario manual and the extensibility guide.
+- **RADAR fix: active response targets the endpoint that produced the event** (`suspicious_login`, `geoip_detection`):
+  - Enriched SSH and web lines are read back on the manager (agent `000`), so actions used to be sent to the manager. The enrichment now records the originating agent in the line, and `radar_ar.py` uses it for the effective agent, the context query, the mitigation target, the email and the Flowintel case. The tag is only trusted on alerts from agent `000`.
+  - If the endpoint's agent id cannot be resolved, no mitigation is sent; it no longer falls back to the alert's agent when that is a different host.
+  - Agent lookup by name requires an exact match (`web01` no longer resolves to `web011`).
+  - Documented in SRS-051, SRS-055, HARC-014, LARC-025, LARC-026, LARC-028, LARC-035, SWD-027, TST-080 and the extensibility guide.
+
 # 2.2.1 (2026-11-26)
 
 - Update product presentation website with interactive feature simulation widgets

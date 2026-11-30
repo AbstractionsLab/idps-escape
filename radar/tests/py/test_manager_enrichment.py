@@ -298,13 +298,14 @@ def test_enriched_tail_matches_success_decoder_regex(store):
         r"^ \S+ for (\S+) from (\S+) port (\S+).*"
         r"RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' "
         r"country='([^']*)' region='([^']*)' city='([^']*)' "
-        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$"
+        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' "
+        r"origin_agent_id='([^']*)' origin_agent_name='([^']*)'$"
     )
     m = re.match(pattern, rest)
     assert m, f"decoder regex did not match enriched line: {full_log!r}"
 
     (user, srcip, _srcport, outcome, asn, _asn_ph, country, _region, _city,
-     _velocity, _country_change, _asn_novelty) = m.groups()
+     _velocity, _country_change, _asn_novelty, _origin_id, _origin_name) = m.groups()
     assert user == "root"
     assert srcip == "1.2.3.4"
     assert outcome == "success"
@@ -326,7 +327,8 @@ def test_enriched_tail_matches_generic_failed_decoder_regex(store):
         r"^for (\S+) from (\S+) port (\d+).*"
         r"\sRADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' "
         r"country='([^']*)' region='([^']*)' city='([^']*)' "
-        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$"
+        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' "
+        r"origin_agent_id='([^']*)' origin_agent_name='([^']*)'$"
     )
     m = re.match(pattern, rest)
     assert m, f"decoder regex did not match enriched line: {full_log!r}"
@@ -346,7 +348,8 @@ def test_enriched_tail_matches_invalid_user_decoder_regex_with_port(store):
         r"^ (\S+) from (\S+)(?: port (\d+))?.*"
         r"\sRADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' "
         r"country='([^']*)' region='([^']*)' city='([^']*)' "
-        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$"
+        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' "
+        r"origin_agent_id='([^']*)' origin_agent_name='([^']*)'$"
     )
     m = re.match(pattern, rest)
     assert m, f"decoder regex did not match enriched line: {full_log!r}"
@@ -369,9 +372,97 @@ def test_enriched_tail_matches_invalid_user_decoder_regex_without_port(store):
         r"^ (\S+) from (\S+)(?: port (\d+))?.*"
         r"\sRADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' "
         r"country='([^']*)' region='([^']*)' city='([^']*)' "
-        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$"
+        r"geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' "
+        r"origin_agent_id='([^']*)' origin_agent_name='([^']*)'$"
     )
     m = re.match(pattern, rest)
     assert m, f"decoder regex did not match enriched line: {full_log!r}"
     assert m.group(3) is None  # no port captured, and that's fine
     assert m.group(4) == "failure"
+
+# ---------------------------------------------------------------------------
+# Origin agent: the enriched line is re-ingested from a manager-local file, so
+# the real source agent has to travel inside the line.
+# ---------------------------------------------------------------------------
+
+def test_origin_agent_from_alert_reads_id_and_name():
+    assert enrichment_mod.origin_agent_from_alert({"agent": {"id": "002", "name": "web01"}}) == ("002", "web01")
+
+
+def test_origin_agent_from_alert_sanitises_values():
+    agent = {"id": "0'02", "name": "we b'01\n"}
+    assert enrichment_mod.origin_agent_from_alert({"agent": agent}) == ("002", "we_b_01_")
+
+
+def test_origin_agent_from_alert_without_agent():
+    assert enrichment_mod.origin_agent_from_alert({}) == ("", "")
+
+
+def test_enriched_tail_carries_origin_agent(store):
+    fields = _make_enricher(store, {"1.2.3.4": ("LU", "", "", 49.6, 6.1, "56665")}).enrich(
+        "root", "1.2.3.4", event_ts=0.0, outcome="success", origin_agent_id="002", origin_agent_name="web01")
+    assert fields["tail"].endswith(" origin_agent_id='002' origin_agent_name='web01'")
+
+
+def test_enriched_tail_without_origin_still_has_empty_fields(store):
+    fields = _make_enricher(store, {}).enrich("root", "1.2.3.4", event_ts=0.0, outcome="success")
+    assert fields["tail"].endswith(" origin_agent_id='' origin_agent_name=''")
+
+
+def _decoder_blocks(xml_path):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring("<r>" + re.sub(r"<!--.*?-->", "", xml_path.read_text(), flags=re.S) + "</r>")
+    return [d for d in root.findall("decoder") if d.find("order") is not None and "radar_" in d.findtext("order")]
+
+
+_SCENARIOS = Path(__file__).resolve().parents[2] / "scenarios" / "decoders"
+
+
+@pytest.mark.parametrize("scenario", ["suspicious_login", "geoip_detection"])
+def test_ssh_decoders_capture_origin_agent(scenario):
+    decoders = _decoder_blocks(_SCENARIOS / scenario / "0310-ssh.xml")
+    assert len(decoders) == 3
+    for d in decoders:
+        order = [o.strip() for o in d.findtext("order").split(",")]
+        assert order[-2:] == ["radar_origin_agent_id", "radar_origin_agent_name"]
+        assert re.compile(d.findtext("regex")).groups == len(order)
+
+
+def test_ssh_decoder_extracts_origin_agent_from_enriched_line(store):
+    fields = _make_enricher(store, {"1.2.3.4": ("LU", "", "", 1.0, 1.0, "5")}).enrich(
+        "root", "1.2.3.4", event_ts=0.0, outcome="success", origin_agent_id="002", origin_agent_name="web01")
+    line = "Accepted password for root from 1.2.3.4 port 1066 ssh2" + fields["tail"]
+    d = next(x for x in _decoder_blocks(_SCENARIOS / "suspicious_login" / "0310-ssh.xml")
+             if x.get("name") == "sshd-success-with-radar")
+    order = [o.strip() for o in d.findtext("order").split(",")]
+    m = re.match(d.findtext("regex"), line[len("Accepted"):])
+    assert m, line
+    got = dict(zip(order, m.groups()))
+    assert (got["radar_origin_agent_id"], got["radar_origin_agent_name"]) == ("002", "web01")
+    assert got["user"] == "root" and got["radar_country"] == "LU"
+
+
+def test_web_decoders_capture_origin_agent():
+    from web_enrichment import format_web_radar_tail
+    decoders = _decoder_blocks(_SCENARIOS / "geoip_detection" / "0375-web-accesslog.xml")
+    radar = [d for d in decoders if "radar_country" in d.findtext("order")]
+    assert len(radar) == 4
+    for d in radar:
+        order = [o.strip() for o in d.findtext("order").split(",")]
+        assert order[-2:] == ["radar_origin_agent_id", "radar_origin_agent_name"]
+        assert re.compile(d.findtext("regex")).groups == len(order)
+
+    tail = format_web_radar_tail("FR", "IDF", "Paris", 48.8, 2.3, "002", "web01")
+    line = '203.0.113.9 - - [27/Nov/2026:10:00:00 +0100] "GET / HTTP/1.1" 200 12' + tail
+    d = next(x for x in radar if x.get("name") == "web-accesslog-domain-radar")
+    got = dict(zip([o.strip() for o in d.findtext("order").split(",")], re.match(d.findtext("regex"), "x " + line).groups()))
+    assert (got["radar_origin_agent_id"], got["radar_origin_agent_name"]) == ("002", "web01")
+    assert got["radar_country"] == "FR"
+
+
+def test_web_enrichment_tail_carries_origin_agent():
+    import web_enrichment
+    reader = FakeMaxMindReader({"203.0.113.9": make_city_record("FR", "IDF", "Paris", 48.8, 2.3)})
+    line = '203.0.113.9 - - [27/Nov/2026:10:00:00 +0100] "GET / HTTP/1.1" 200 12'
+    tail = web_enrichment.enrich_web_access(reader, FakeMaxMindReader({}), line, "002", "web01")
+    assert tail.endswith(' origin_agent_id="002" origin_agent_name="web01"')

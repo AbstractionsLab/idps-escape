@@ -984,6 +984,7 @@ I want RADAR to detect suspicious login activity (failed-login bursts, impossibl
 </ol>
 <ul>
 <li><strong>210013</strong> (level 8), failed-login burst: repeated stock failures (5760) for the same user within 60 seconds (<code>frequency</code> 5).</li>
+<li><strong>210014</strong> (level 8), failed-login burst on non-existent users: repeated stock failures for an invalid user (5710) from the same originating endpoint (<code>radar_origin_agent_id</code>) within 60 seconds (<code>frequency</code> 5).</li>
 <li><strong>210020</strong> (level 10, failed login) and <strong>210021</strong> (level 10, successful login), impossible travel: the enriched <code>radar_geo_velocity_kmh</code> is above 900 km/h.</li>
 <li><strong>210022</strong> (level 12), credential compromise: an impossible-travel success (210021) for a user who had repeated failures (5760, <code>frequency</code> 4) within the previous 300 seconds.</li>
 <li><strong>210030</strong> (level 5), Office 365 login failure (<code>UserLoginFailed</code> under 91545), and <strong>210031</strong> (level 10), Office 365 brute force: repeated 210030 for the same <code>office365.UserId</code> within 300 seconds (<code>frequency</code> 3).</li>
@@ -994,21 +995,21 @@ I want RADAR to detect suspicious login activity (failed-login bursts, impossibl
 <p><strong>Anomaly rules</strong>. Off-hours activity alerts (<a href="SRS.html#SRS-062">SRS-062</a>) shall reach Wazuh through the RADAR webhook and the shared <code>opensearch_ad</code> decoder, under the catch-all 210039, as <strong>210040</strong> (model mode) and <strong>210041</strong> (rule mode). Both carry the user as <code>entity_keyword</code> and are scored as the scenario's anomaly side.</p>
 </li>
 <li>
-<p><strong>Response binding</strong>. Rules 210013, 210020, 210021, 210022, 210030, 210031, 210040 and 210041 shall be bound to the RADAR active response on the manager (<code>radar/scenarios/ossec/radar-suspicious-login-ossec-snippet.xml</code>), and mapped to the <code>suspicious_login</code> scenario in <code>ar.yaml</code> (signature rules under <code>signature.rule_ids</code>, 210040/210041 under <code>ad.rule_ids</code>).</p>
+<p><strong>Response binding</strong>. Rules 210013, 210014, 210020, 210021, 210022, 210030, 210031, 210040 and 210041 shall be bound to the RADAR active response on the manager (<code>radar/scenarios/ossec/radar-suspicious-login-ossec-snippet.xml</code>), and mapped to the <code>suspicious_login</code> scenario in <code>ar.yaml</code> (signature rules under <code>signature.rule_ids</code>, 210040/210041 under <code>ad.rule_ids</code>).</p>
 </li>
 <li>
 <p><strong>Risk scoring</strong> (<a href="SRS.html#SRS-061">SRS-061</a>, <code>ar.yaml</code> block <code>suspicious_login</code>):</p>
 </li>
 </ol>
 <ul>
-<li>$R = w_{ad} \cdot A + w_{sig} \cdot S + w_{cti} \cdot T$ with the shipped weights 0.3 / 0.4 / 0.3, <code>signature_impact</code> 0.7, and per-rule <code>signature_likelihood</code> (0.6 for 210013, 210022, 210030, 210031; 0.4 for 210020, 210021).</li>
+<li>$R = w_{ad} \cdot A + w_{sig} \cdot S + w_{cti} \cdot T$ with the shipped weights 0.3 / 0.4 / 0.3, <code>signature_impact</code> 0.7, and per-rule <code>signature_likelihood</code> (0.6 for 210013, 210014, 210022, 210030, 210031; 0.4 for 210020, 210021).</li>
 <li>$T$ is the score returned by the DECIPHER <code>suspicious_login</code> analysis endpoint. The request names the user of the alert itself, else the anomalous user of an anomaly alert, else the first user in the context events.</li>
 <li>Signature and anomaly alerts for the same user shall be combined by fusion (<a href="SRS.html#SRS-061">SRS-061</a> requirement 7; shipped window 30 minutes, lead 10 minutes).</li>
 <li>Shipped tier boundaries 0.15 / 0.33 / 0.55: a signature alert alone scores at most 0.468 and so never reaches Tier 3; Tier 3 needs a signature alert combined with an anomaly.</li>
 </ul>
 <ol start="5">
 <li>
-<p><strong>Context</strong>. For a signature alert the context is the alert agent's events in the last <code>delta_signature_minutes</code>; for an anomaly alert it is the named user's events on any agent in the last <code>delta_ad_minutes</code> (<code>SuspiciousLogin</code> in <code>radar/scenarios/active_responses/radar_ar.py</code>).</p>
+<p><strong>Context</strong>. For a signature alert the context is the originating endpoint's events (the alert agent, or the endpoint recorded in a line enriched on the manager, <a href="LARC.html#LARC-026">LARC-026</a>) in the last <code>delta_signature_minutes</code>; for an anomaly alert it is the named user's events on any agent in the last <code>delta_ad_minutes</code> (<code>SuspiciousLogin</code> in <code>radar/scenarios/active_responses/radar_ar.py</code>).</p>
 </li>
 <li>
 <p><strong>Mitigation</strong> (only when <code>allow_mitigation</code> is true):</p>
@@ -1054,6 +1055,7 @@ I want RADAR to detect suspicious login activity (failed-login bursts, impossibl
 <li><strong>Scoring</strong>: for known inputs the risk score matches the formula and shipped weights, and a signature alert alone never reaches Tier 3.</li>
 <li><strong>Fusion</strong>: a signature alert and an off-hours anomaly for the same user within the window combine, in either order; an anomaly for another user does not.</li>
 <li><strong>Targets</strong>: any <code>firewall-drop</code> targets only the alert's source IP and any <code>lock_user_linux.sh</code> only the alert's own users, never <code>root</code>.</li>
+<li><strong>Failed-login burst on a non-existent user</strong>: seven failed SSH logins within 60 seconds for a user that does not exist on the endpoint fire 210014.</li>
 </ol>
 <p><em>Parent links:</em> <a href="MRS.html#MRS-007">MRS-007 Intrusion Prevention</a></p>
 <p><em>Child links:</em> <a href="LARC.html#LARC-016">LARC-016 RADAR active response flow</a>, <a href="LARC.html#LARC-021">LARC-021 RADAR risk engine calculation flow</a>, <a href="LARC.html#LARC-026">LARC-026 RADAR active response decision pipeline</a>, <a href="LARC.html#LARC-035">LARC-035 RADAR suspicious login flow: signature, off-hours and fusion</a>, <a href="TST.html#TST-042">TST-042 Build suspicious login</a>, <a href="TST.html#TST-046">TST-046 DECIPHER-RADAR detection validation for Suspicious login</a>, <a href="TST.html#TST-055">TST-055 GUI: Build &amp; validate <code>suspicious_login</code></a></p>
@@ -1356,9 +1358,10 @@ I want RADAR to enforce access control by detecting access from non-whitelisted 
 </li>
 </ol>
 <ul>
-<li><code>custom-radar-enrich</code> (authentication path) appends a <code>RADAR ...</code> tail with <code>radar_outcome</code>, <code>radar_asn</code>, <code>radar_asn_placeholder_flag</code>, <code>radar_country</code>, <code>radar_region</code>, <code>radar_city</code>, <code>radar_geo_velocity_kmh</code>, <code>radar_country_change_i</code> and <code>radar_asn_novelty_i</code> to <code>/var/ossec/logs/radar/enriched_auth.log</code>, decoded by the <code>*-with-radar</code> decoders of <code>radar/scenarios/decoders/geoip_detection/0310-ssh.xml</code>.</li>
-<li><code>custom-radar-web-enrich</code> (web path) appends <code>country</code>, <code>region</code>, <code>city</code>, <code>lat</code> and <code>lon</code> to <code>/var/ossec/logs/radar/enriched_web_access.log</code>, decoded by the <code>web-accesslog-*-radar</code> decoders of <code>radar/scenarios/decoders/geoip_detection/0375-web-accesslog.xml</code> into <code>radar_country</code>, <code>radar_region</code> and <code>radar_city</code>. Region and city are often empty and shall not prevent decoding.</li>
+<li><code>custom-radar-enrich</code> (authentication path) appends a <code>RADAR ...</code> tail with <code>radar_outcome</code>, <code>radar_asn</code>, <code>radar_asn_placeholder_flag</code>, <code>radar_country</code>, <code>radar_region</code>, <code>radar_city</code>, <code>radar_geo_velocity_kmh</code>, <code>radar_country_change_i</code>, <code>radar_asn_novelty_i</code>, <code>radar_origin_agent_id</code> and <code>radar_origin_agent_name</code> to <code>/var/ossec/logs/radar/enriched_auth.log</code>, decoded by the <code>*-with-radar</code> decoders of <code>radar/scenarios/decoders/geoip_detection/0310-ssh.xml</code>.</li>
+<li><code>custom-radar-web-enrich</code> (web path) appends <code>country</code>, <code>region</code>, <code>city</code>, <code>lat</code>, <code>lon</code>, <code>origin_agent_id</code> and <code>origin_agent_name</code> to <code>/var/ossec/logs/radar/enriched_web_access.log</code>, decoded by the <code>web-accesslog-*-radar</code> decoders of <code>radar/scenarios/decoders/geoip_detection/0375-web-accesslog.xml</code> into <code>radar_country</code>, <code>radar_region</code>, <code>radar_city</code>, <code>radar_origin_agent_id</code> and <code>radar_origin_agent_name</code>. Region and city are often empty and shall not prevent decoding.</li>
 <li>Both are standard Wazuh <code>&lt;integration&gt;</code> hooks run by the manager's integrator once per matching alert; there is no separate enrichment service. The stock decoders they replace (<code>0310-ssh_decoders.xml</code>, <code>0375-web-accesslog_decoders.xml</code>) are excluded in <code>ossec.conf</code>.</li>
+<li>The enriched line is re-ingested on the manager (agent <code>000</code>). The origin fields shall name the agent of the enriched alert, so the active response acts on the endpoint the event came from and never on the manager.</li>
 </ul>
 <ol start="3">
 <li><strong>Detection rules</strong> (<code>radar/scenarios/rules/geoip_detection/a2-geoip-detection.xml</code>, all level 10 unless stated):</li>
@@ -1870,7 +1873,7 @@ I want scenario simulations that produce realistic attack artefacts on a monitor
 <h2>Acceptance criteria</h2>
 <p>Successful validation according to the corresponding test case specifications. For each scenario, running its script on an enrolled endpoint with a default configuration must produce the expected alerts and no others:</p>
 <ul>
-<li><code>suspicious_login</code>: <code>burst</code> raises 210013, <code>failed_travel</code> 210020, <code>travel</code> 210021, <code>composite</code> 210022, and <code>benign</code> raises none of them.</li>
+<li><code>suspicious_login</code>: <code>burst</code> raises 210013, <code>invalid_burst</code> 210014, <code>failed_travel</code> 210020, <code>travel</code> 210021, <code>composite</code> 210022, and <code>benign</code> raises none of them.</li>
 <li><code>geoip_detection</code>: <code>ssh_non_whitelisted</code> raises 100900, the non-whitelisted web cases raise 100902, and the whitelisted and private-address cases raise neither.</li>
 <li><code>scanning_detection</code>: each case raises exactly the rules it prints as expected (100810, 100815, 100820/100821, 100825, 100830), and the <code>legit</code>, excluded-method, WebDAV and split-source cases do not raise 100830.</li>
 <li><code>log_volume</code>: the monitored directory grows enough for the anomaly detector to report an anomaly and rule 100309 to fire, and the spike file is removed after <code>cleanup_minutes</code>.</li>
@@ -4297,7 +4300,7 @@ so that I can update user-exposed settings of subsystems tackling data collectio
 <li>Access as root.</li>
 <li>Deploy C&amp;C components following:</li>
 </ol>
-<!-- c5-mermaid-source:eyJjb2RlIjogIiAgZmxvd2NoYXJ0IFRCXG4gICAgUyhbXCJEZXBsb3kgSURQUy1FU0NBUEUgQyZDIHNlcnZlclwiXSkgLS0+IFdbXCJEZXBsb3kgQ3lGT1JULVdhenVoOjxici8+YnVpbGQtcmFkYXIuc2ggLS1jb3JlLW9ubHlcIl1cbiAgICBXIC0tPiBOe1wiTklEUz9cIn1cbiAgICBOIC0tPnx5ZXN8IFNVUltcIkRlcGxveSBDLUN5Rk9SVC1TdXJpY2F0YVwiXVxuICAgIE4gLS0+fG5vfCBBRFxuICAgIFNVUiAtLT4gQUR7XCJBbm9tYWx5IGRldGVjdGlvbj9cIn1cbiAgICBBRCAtLT58eWVzfCBTT05bXCJEZXBsb3kgU09OQVI8YnIvPihBREJveCB2MSBmb3IgZXhpc3RpbmcgZGVwbG95bWVudHMpXCJdXG4gICAgQUQgLS0+fG5vfCBSU1xuICAgIFNPTiAtLT4gUlN7XCJSQURBUiBzY2VuYXJpb3M/XCJ9XG4gICAgUlMgLS0+fHllc3wgQlJbXCJidWlsZC1yYWRhci5zaCAjbHQ7c2NlbmFyaW8jZ3Q7XCJdXG4gICAgUlMgLS0+fG5vfCBFUFxuICAgIEJSIC0tPiBFUHtcIkFkZCBlbmQtcG9pbnQ/XCJ9XG4gICAgRVAgLS0+fHllc3wgTU9EW1wiU2VsZWN0IGVuZC1wb2ludCBtb2RlbFwiXVxuICAgIE1PRCAtLT4gVE9LW1wiTWludCB0b2tlbiwgcnVuPGJyLz5ib290c3RyYXAtYWdlbnQuc2ggb24gdGhlIGVuZC1wb2ludFwiXVxuICAgIFRPSyAtLT4gRVBcbiAgICBFUCAtLT58bm98IEUoW1wiRW5kXCJdKVxuICAgICAgICAgICAgICAifQ== -->
+<!-- c5-mermaid-source:eyJjb2RlIjogIiAgZmxvd2NoYXJ0IFRCXG4gICAgUyhbXCJEZXBsb3kgSURQUy1FU0NBUEUgQyZDIHNlcnZlclwiXSkgLS0+IFdbXCJEZXBsb3kgQ3lGT1JULVdhenVoOjxici8+YnVpbGQtcmFkYXIuc2ggLS1jb3JlLW9ubHlcIl1cbiAgICBXIC0tPiBOe1wiTklEUz9cIn1cbiAgICBOIC0tPnx5ZXN8IFNVUltcIkRlcGxveSBDLUN5Rk9SVC1TdXJpY2F0YVwiXVxuICAgIE4gLS0+fG5vfCBBRFxuICAgIFNVUiAtLT4gQUR7XCJBbm9tYWx5IGRldGVjdGlvbj9cIn1cbiAgICBBRCAtLT58eWVzfCBTT05bXCJEZXBsb3kgU09OQVI8YnIvPihBREJveCB2MSBmb3IgZXhpc3RpbmcgZGVwbG95bWVudHMpXCJdXG4gICAgQUQgLS0+fG5vfCBSU1xuICAgIFNPTiAtLT4gUlN7XCJSQURBUiBzY2VuYXJpb3M/XCJ9XG4gICAgUlMgLS0+fHllc3wgQlJbXCJidWlsZC1yYWRhci5zaCAjbHQ7c2NlbmFyaW8jZ3Q7XCJdXG4gICAgUlMgLS0+fG5vfCBFUFxuICAgIEJSIC0tPiBFUHtcIkFkZCBlbmQtcG9pbnQ/XCJ9XG4gICAgRVAgLS0+fHllc3wgTU9EW1wiU2VsZWN0IGVuZC1wb2ludCBtb2RlbFwiXVxuICAgIE1PRCAtLT4gVE9LW1wiTWludCB0b2tlbiwgcnVuPGJyLz5ib290c3RyYXAtYWdlbnQuc2ggb24gdGhlIGVuZC1wb2ludFwiXVxuICAgIFRPSyAtLT4gRVBcbiAgICBFUCAtLT58bm98IEUoW1wiRW5kXCJdKVxuICAgICAgICAgICAgICAgICJ9 -->
 <p><img alt="SRS-001 diagram 1" src="assets/srs-001-cb596d856bca.svg" /></p>
 <ul>
 <li>CyFORT-Wazuh (Wazuh manager, indexer and dashboard): <code>radar/build-radar.sh --core-only</code>, or with a RADAR scenario, brings up <code>radar/docker-compose.core.yml</code>. See: <code>docs/manual/radar_docs/radar-getting-started.md</code>.</li>
@@ -5332,7 +5335,7 @@ I want to deploy IDPS end-point monitoring solutions on a remote end-point by ch
 <li>Access end-point as root.</li>
 <li>Deploy end-point components following:</li>
 </ol>
-<!-- c5-mermaid-source:eyJjb2RlIjogIiAgZmxvd2NoYXJ0IFRCXG4gICAgUyhbXCJEZXBsb3kgSURQUy1FU0NBUEUgZW5kLXBvaW50XCJdKSAtLT4gTU57XCJNb25pdG9yIG5ldHdvcms/XCJ9XG4gICAgTU4gLS0+fHllc3wgRk57XCJGdWxsIE5JRFM/XCJ9XG4gICAgTU4gLS0+fG5vfCBNSFxuICAgIEZOIC0tPnx5ZXN8IFNVUltcIkRlcGxveSBDeUZPUlQtU3VyaWNhdGE8YnIvPm9uIHRoZSBlbmQtcG9pbnRcIl1cbiAgICBGTiAtLT58bm98IE1JUltcIk1pcnJvciB0cmFmZmljIHRvIEMmQzxici8+KEdSRSB0dW5uZWwpXCJdXG4gICAgU1VSIC0tPiBNSHtcIk1vbml0b3IgaG9zdD9cIn1cbiAgICBNSVIgLS0+IE1IXG4gICAgTUggLS0+fG5vfCBFKFtcIkVuZFwiXSlcbiAgICBNSCAtLT58eWVzfCBBTHtcIkFnZW50bGVzcz9cIn1cbiAgICBBTCAtLT58eWVzfCBBTE1bXCJTZXQgdXAgV2F6dWggYWdlbnRsZXNzIG1vbml0b3JpbmdcIl1cbiAgICBBTCAtLT58bm98IEJTW1wiUnVuIGJvb3RzdHJhcC1hZ2VudC5zaDxici8+KG1hbmFnZXIgYWRkcmVzcywgdG9rZW4sIGdyb3VwcylcIl1cbiAgICBCUyAtLT4gQ09OW1wiQWdlbnQgZW5yb2xsZWQgYW5kIGNvbm5lY3RlZDxici8+dG8gdGhlIFdhenVoIG1hbmFnZXJcIl1cbiAgICBBTE0gLS0+IEVcbiAgICBDT04gLS0+IEVcbiAgICAgICAgICAgICAgIn0= -->
+<!-- c5-mermaid-source:eyJjb2RlIjogIiAgZmxvd2NoYXJ0IFRCXG4gICAgUyhbXCJEZXBsb3kgSURQUy1FU0NBUEUgZW5kLXBvaW50XCJdKSAtLT4gTU57XCJNb25pdG9yIG5ldHdvcms/XCJ9XG4gICAgTU4gLS0+fHllc3wgRk57XCJGdWxsIE5JRFM/XCJ9XG4gICAgTU4gLS0+fG5vfCBNSFxuICAgIEZOIC0tPnx5ZXN8IFNVUltcIkRlcGxveSBDeUZPUlQtU3VyaWNhdGE8YnIvPm9uIHRoZSBlbmQtcG9pbnRcIl1cbiAgICBGTiAtLT58bm98IE1JUltcIk1pcnJvciB0cmFmZmljIHRvIEMmQzxici8+KEdSRSB0dW5uZWwpXCJdXG4gICAgU1VSIC0tPiBNSHtcIk1vbml0b3IgaG9zdD9cIn1cbiAgICBNSVIgLS0+IE1IXG4gICAgTUggLS0+fG5vfCBFKFtcIkVuZFwiXSlcbiAgICBNSCAtLT58eWVzfCBBTHtcIkFnZW50bGVzcz9cIn1cbiAgICBBTCAtLT58eWVzfCBBTE1bXCJTZXQgdXAgV2F6dWggYWdlbnRsZXNzIG1vbml0b3JpbmdcIl1cbiAgICBBTCAtLT58bm98IEJTW1wiUnVuIGJvb3RzdHJhcC1hZ2VudC5zaDxici8+KG1hbmFnZXIgYWRkcmVzcywgdG9rZW4sIGdyb3VwcylcIl1cbiAgICBCUyAtLT4gQ09OW1wiQWdlbnQgZW5yb2xsZWQgYW5kIGNvbm5lY3RlZDxici8+dG8gdGhlIFdhenVoIG1hbmFnZXJcIl1cbiAgICBBTE0gLS0+IEVcbiAgICBDT04gLS0+IEVcbiAgICAgICAgICAgICAgICAifQ== -->
 <p><img alt="SRS-033 diagram 1" src="assets/srs-033-c85e6f6288c4.svg" /></p>
 <ol start="3">
 <li>Connect local solution to C&amp;C sub-system.</li>

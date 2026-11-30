@@ -46,11 +46,12 @@ def main() -> None:
     if "RADAR outcome=" in full_log:
         return
 
-    from enrichment import parse_auth_line
+    from enrichment import origin_agent_from_alert, parse_auth_line
     parsed = parse_auth_line(full_log)
     if parsed is None:
         return
     event_ts, username, srcip, outcome = parsed
+    origin_id, origin_name = origin_agent_from_alert(alert)
 
     try:
         import maxminddb
@@ -61,7 +62,10 @@ def main() -> None:
         store = UserStateStore()
         city_reader = maxminddb.open_database(CITY_DB_PATH)
         asn_reader = maxminddb.open_database(ASN_DB_PATH)
-        result = RadarEnricher(store, city_reader, asn_reader).enrich(username, srcip, event_ts, outcome)
+        result = RadarEnricher(store, city_reader, asn_reader).enrich(
+            username, srcip, event_ts, outcome,
+            origin_agent_id=origin_id, origin_agent_name=origin_name,
+        )
     except Exception:
         log_error(f"enrichment failed for alert {alert.get('id')}:\n{traceback.format_exc()}")
         return

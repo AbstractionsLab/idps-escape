@@ -8,7 +8,7 @@ links:
 normative: true
 ref: ''
 release: Alpha
-reviewed: VlKs976E2iRNEfPSUWaUZH4dFyFk_2tASmnvNU2lCc4=
+reviewed: tESkDROr9LabN5nV8fBvKojWuxn3SOw7bAcjdSrrEuQ=
 version: '0.1'
 ---
 
@@ -29,7 +29,7 @@ flowchart TD
         ENR["custom-radar-enrich"]
         ELOG["enriched_auth.log"]
         DEC["0310-ssh.xml -with-radar decoders"]
-        SIG["Rules 210013, 210020-210022"]
+        SIG["Rules 210013, 210014, 210020-210022"]
         O365["Rules 210030, 210031 (Office 365, stock 91545)"]
         ADR["Catch-all 210039, triggers 210040 / 210041"]
         AR["radar_ar.py: scenario suspicious_login"]
@@ -62,7 +62,7 @@ flowchart TD
 2. **First pass.** The stock rules 5715 (success) and 5760 (failure) classify the line into `authentication_success` / `authentication_failed`. These groups trigger the `custom-radar-enrich` integration, and the manager reads its output file back as a `localfile` (`radar/scenarios/ossec/radar-shared-auth-log-ossec-snippet.xml`).
 3. **Enrichment** (LARC-025, SRS-068). The integration appends GeoIP, ASN, geo-velocity, country-change and ASN-novelty fields, computed against the user's history kept on the manager, and writes the line to `/var/ossec/logs/radar/enriched_auth.log`.
 4. **Second pass.** The `-with-radar` decoders of `radar/scenarios/decoders/suspicious_login/0310-ssh.xml`, which replace the stock `0310-ssh_decoders.xml` (`decoder_exclude`), extract the `radar_*` fields.
-5. **Rules** (`radar/scenarios/rules/suspicious_login/a3-suspicious-login.xml`): failed-login burst 210013 (repeated 5760, same user), impossible travel 210020 / 210021 (`radar_geo_velocity_kmh` above 900), credential compromise 210022 (210021 after repeated failures of the same user). Office 365 failures (stock 91545) give 210030 and the burst 210031; RADAR does not configure the Office 365 module.
+5. **Rules** (`radar/scenarios/rules/suspicious_login/a3-suspicious-login.xml`): failed-login burst 210013 (repeated 5760, same user), failed-login burst on non-existent users 210014 (repeated 5710, same originating endpoint `radar_origin_agent_id`), impossible travel 210020 / 210021 (`radar_geo_velocity_kmh` above 900), credential compromise 210022 (210021 after repeated failures of the same user). Office 365 failures (stock 91545) give 210030 and the burst 210031; RADAR does not configure the Office 365 module.
 
 ## Off-hours path
 
@@ -77,10 +77,10 @@ All of it is managed by `radar/anomaly_detector/off_hours.py` from the block `sc
 
 ## Active response and fusion
 
-The manager runs `radar_ar.py` for rules 210013, 210020, 210021, 210022, 210030, 210031, 210040 and 210041 (`radar/scenarios/ossec/radar-suspicious-login-ossec-snippet.xml`). `ar.yaml` maps the signature rules to `signature.rule_ids` and 210040 / 210041 to `ad.rule_ids`.
+The manager runs `radar_ar.py` for rules 210013, 210014, 210020, 210021, 210022, 210030, 210031, 210040 and 210041 (`radar/scenarios/ossec/radar-suspicious-login-ossec-snippet.xml`). `ar.yaml` maps the signature rules to `signature.rule_ids` and 210040 / 210041 to `ad.rule_ids`.
 
 - **Origin check**: an anomaly alert not read by the webhook agent from its own log is dropped (SRS-089).
-- **Context**: a signature alert's context is the alert agent's events in the last `delta_signature_minutes`; an anomaly alert's context is the named user's events on any agent in the last `delta_ad_minutes` (`SuspiciousLogin` in `radar/scenarios/active_responses/radar_ar.py`).
+- **Context**: a signature alert's context is the originating endpoint's events (the alert agent, or the endpoint recorded in a line enriched on the manager, LARC-026) in the last `delta_signature_minutes`; an anomaly alert's context is the named user's events on any agent in the last `delta_ad_minutes` (`SuspiciousLogin` in `radar/scenarios/active_responses/radar_ar.py`).
 - **CTI**: the DECIPHER `suspicious_login` analysis endpoint receives the alert's user (else the anomalous user, else the first user in the context), host and source IPs.
 - **Fusion** (`FusionCorrelator`): on every alert, one backward search of `wazuh-alerts-*` for alerts of the other detection type on the same user (`data.entity_keyword` on the anomaly side; `data.dstuser`, `data.srcuser`, `data.user`, `data.username` on the signature side) within `window_minutes` (30), widened by `ad_lead_minutes` (10) before the anomaly's data window. The strongest counterpart, discounted linearly by its time gap, supplies the missing $A$ or $S$ term; only trusted anomaly alerts count. Nothing waits for a counterpart, and without one the score is that of the alert alone.
 - **Risk and tiers**: $R = 0.3 A + 0.4 S + 0.3 T$, tiers 0.15 / 0.33 / 0.55. A signature alert alone stays below Tier 3.

@@ -34,6 +34,36 @@ _AR_SERVICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]*$")
 
 SUPPORTED_MITIGATIONS = frozenset({"firewall-drop", "lock_user_linux.sh", "terminate_service.sh"})
 
+MANAGER_AGENT_ID = "000"
+_ORIGIN_AGENT_ID_RE = re.compile(r"^[0-9]{1,10}$")
+_ORIGIN_AGENT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_ORIGIN_TAIL_RE = re.compile(
+    r"""origin_agent_id=(?P<q1>['"])(?P<id>[^'"]*)(?P=q1) """
+    r"""origin_agent_name=(?P<q2>['"])(?P<name>[^'"]*)(?P=q2)\s*$"""
+)
+
+
+def origin_agent(obj: dict) -> tuple:
+    """(agent_id, agent_name) of the agent an alert/event really came from"""
+    agent = (obj or {}).get("agent") or {}
+    a_id = _safe_str(agent.get("id")).strip()
+    a_name = _safe_str(agent.get("name")).strip()
+    if a_id != MANAGER_AGENT_ID:
+        return a_id, a_name
+
+    data = (obj or {}).get("data") or {}
+    o_id = _safe_str(data.get("radar_origin_agent_id")).strip()
+    o_name = _safe_str(data.get("radar_origin_agent_name")).strip()
+    if not o_name:
+        m = _ORIGIN_TAIL_RE.search(_safe_str((obj or {}).get("full_log")))
+        if m:
+            o_id, o_name = m.group("id").strip(), m.group("name").strip()
+    if not _ORIGIN_AGENT_NAME_RE.match(o_name):
+        return a_id, a_name
+    if not _ORIGIN_AGENT_ID_RE.match(o_id):
+        o_id = ""
+    return o_id, o_name
+
 
 def _strip_service_suffix(name: str) -> str:
     return name[:-len(".service")] if name.endswith(".service") else name
@@ -391,7 +421,7 @@ class IOCExtractor:
             "country": set(), "asn": set(), "agent": set(),
         }
         self._extract_from_object(alert, out)
-        agent_name = _safe_str((alert.get("agent") or {}).get("name")).strip()
+        agent_name = origin_agent(alert)[1]
         if agent_name:
             out["agent"].add(agent_name)
         for ev in events:
@@ -475,9 +505,19 @@ class BaseScenario:
     def resolve_effective_agent_name(self, scenario: dict, context_events: list):
         detection = _safe_str(scenario.get("detection")).strip()
         if detection != "ad":
-            alert_agent = _safe_str((scenario["alert"].get("agent")).get("name")).strip()
-            return alert_agent
+            return origin_agent(scenario["alert"])[1]
         return None
+
+    def resolve_effective_agent_id(self, scenario: dict, context_events: list, effective_agent_name: str) -> str:
+        """Wazuh agent id of the effective agent, when it is known from the alert
+        or the context events; "" lets the executor look the name up instead."""
+        if not effective_agent_name:
+            return ""
+        for obj in [scenario.get("alert")] + list(context_events or []):
+            o_id, o_name = origin_agent(obj or {})
+            if o_name == effective_agent_name and o_id:
+                return o_id
+        return ""
 
     def build_filters(self, t_start: datetime, t_end: datetime, effective_agent_name: str):
         filters = [{"range": {"@timestamp": {"gte": t_start.isoformat(), "lte": t_end.isoformat()}}}]
@@ -503,9 +543,11 @@ class BaseScenario:
 
         iocs = self.iocs.extract(alert, events)
         resolved_effective_agent = self.resolve_effective_agent_name(scenario, events)
+        resolved_effective_agent_id = self.resolve_effective_agent_id(scenario, events, resolved_effective_agent)
         window = {"start": t_start.isoformat(), "end": t_end.isoformat()}
         self.logger.log_debug("INFO", "Events", events=events, iocs=iocs)
-        return {"events": events, "event_count": len(events), "iocs": iocs, "window": window, "effective_agent": resolved_effective_agent}
+        return {"events": events, "event_count": len(events), "iocs": iocs, "window": window,
+                "effective_agent": resolved_effective_agent, "effective_agent_id": resolved_effective_agent_id}
 
     def _query_events_with_retry(self, scenario: dict, t_start: datetime, t_end: datetime, effective_agent: str) -> list:
         for attempt in range(1, self.context_query_attempts + 1):
@@ -571,7 +613,7 @@ class BaseScenario:
     def build_analyze_payload(self, scenario: dict, context: dict) -> dict:
         alert = scenario["alert"]
         return {
-            "target_host": _safe_str((alert.get("agent") or {}).get("name")).strip(),
+            "target_host": _safe_str(context.get("effective_agent")).strip() or origin_agent(alert)[1],
             "timestamp": _safe_str(alert.get("timestamp")),
         }
 
@@ -620,7 +662,7 @@ class SuspiciousLogin(BaseScenario):
         webhook_agent, _ = AdAlertOrigin.expected()
         counts = {}
         for ev in context_events or []:
-            name = _safe_str((ev.get("agent") or {}).get("name")).strip()
+            name = origin_agent(ev)[1]
             if name and name != webhook_agent:
                 counts[name] = counts.get(name, 0) + 1
         return max(sorted(counts), key=counts.get) if counts else None
@@ -633,7 +675,7 @@ class SuspiciousLogin(BaseScenario):
         return {
             "title":       "RADAR: suspicious login attempts",
             "username":    users[0] if users else None,
-            "target_host": _safe_str(context.get("effective_agent")).strip() or _safe_str((alert.get("agent") or {}).get("name")).strip(),
+            "target_host": _safe_str(context.get("effective_agent")).strip() or origin_agent(alert)[1],
             "src_ips":     iocs.get("ip") or [],
             "timestamp":   _safe_str(alert.get("timestamp")),
         }
@@ -972,6 +1014,10 @@ class DecipherClient:
                     "id": _safe_str(agent.get("id")),
                     "name": _safe_str(agent.get("name")),
                 },
+                "effective_agent": {
+                    "id": _safe_str(ctx.get("effective_agent_id")),
+                    "name": _safe_str(ctx.get("effective_agent")),
+                },
                 "alert": {
                     "id": _safe_str(alert.get("id")),
                     "rule_id": _safe_str(rule.get("id")),
@@ -1212,7 +1258,7 @@ class EmailNotifier:
             f"Matched by: {scenario.get('matched_by', '')} {scenario.get('matched_group') or ''}".strip(),
             "",
             f"Timestamp: {alert.get('timestamp', '')}",
-            f"Effective agent: {ctx.get('effective_agent', '')}",
+            f"Effective agent: {ctx.get('effective_agent', '')}" + (f" (id={ctx.get('effective_agent_id')})" if ctx.get("effective_agent_id") else ""),
             f"Alert agent: {agent.get('name', '')} (id={agent.get('id', '')})",
             f"Rule: {rule.get('id', '')} - {rule.get('description', '')}",
             f"Level: {rule.get('level', '')}",
@@ -1315,8 +1361,13 @@ class WazuhApiClient:
         if not items:
             return None
 
-        first = items[0] or {}
-        return _safe_str(first.get("id")).strip() or None
+        # "search" is a substring match: pick the exact name, never just the first hit
+        # (web01 must not resolve to web011).
+        for item in items:
+            item = item or {}
+            if _safe_str(item.get("name")).strip() == agent_name:
+                return _safe_str(item.get("id")).strip() or None
+        return None
 
 
 class ActionPlanner:
@@ -1571,13 +1622,16 @@ class ActionExecutor:
 
     def _resolve_agent_id(self, scenario: dict, context: dict):
         effective_agent = _safe_str(context.get("effective_agent")).strip()
+        effective_agent_id = _safe_str(context.get("effective_agent_id")).strip()
+        if effective_agent_id:
+            return effective_agent_id
         if effective_agent:
             try:
                 resolved = self.wazuh_api.get_agent_id_by_name(effective_agent)
             except Exception as e:
                 self.logger.log(
                     "WARNING",
-                    "Wazuh API lookup failed; falling back to alert agent id",
+                    "Wazuh API lookup failed for effective agent",
                     effective_agent=effective_agent,
                     error=str(e),
                 )
@@ -1585,7 +1639,16 @@ class ActionExecutor:
 
             if resolved:
                 return resolved
-        alert_agent_id = _safe_str((scenario["alert"].get("agent") or {}).get("id")).strip()
+
+        alert_agent = scenario["alert"].get("agent") or {}
+        alert_agent_id = _safe_str(alert_agent.get("id")).strip()
+        alert_agent_name = _safe_str(alert_agent.get("name")).strip()
+        if effective_agent and effective_agent != alert_agent_name:
+            # The alert agent is not where the event happened (e.g. the manager
+            # for enriched events): acting there would hit the wrong host.
+            self.logger.log("ERROR", "Effective agent id unresolved; not falling back to the alert agent",
+                            effective_agent=effective_agent, alert_agent_id=alert_agent_id)
+            return None
         return alert_agent_id or None
 
     def _build_args(self, command: str, scenario: dict, iocs: dict, target_ip: str = "") -> list:

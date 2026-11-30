@@ -150,6 +150,7 @@ See [AD catch-all rules](#ad-catch-all-rules) for why the trigger rules use `if_
 | Rule ID | Level | Description | Trigger Condition | Timeframe |
 |---------|-------|-------------|-------------------|-----------|
 | `210013` | 8 | Failed-burst brute force | ≥5 failed SSH logins from same destination user | 60 seconds |
+| `210014` | 8 | Failed-burst on non-existent users | ≥5 matches of stock rule 5710 from the same originating endpoint (`radar_origin_agent_id`) | 60 seconds |
 | `210020` | 10 | Impossible travel (with failure) | Auth failure + velocity ≥900 km/h (country-change field not currently checked) | N/A |
 | `210021` | 10 | Impossible travel (with success) | Auth success + velocity ≥900 km/h (country-change field not currently checked) | N/A |
 | `210022` | 12 | Credential compromise (composite) | ≥4 raw failed-auth events (rule 5760) within 300s, same user, followed by an impossible travel success (210021) | 300 seconds |

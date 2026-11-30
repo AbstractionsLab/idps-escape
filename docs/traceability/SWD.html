@@ -1244,13 +1244,13 @@ $$S = L \times I$$</p>
 <pre><code class="language-yaml">scenarios:
   suspicious_login:
     ad:        {rule_ids: [&quot;210040&quot;, &quot;210041&quot;]}
-    signature: {rule_ids: [&quot;210013&quot;, &quot;210020&quot;, &quot;210021&quot;, &quot;210022&quot;, &quot;210030&quot;, &quot;210031&quot;]}
+    signature: {rule_ids: [&quot;210013&quot;, &quot;210014&quot;, &quot;210020&quot;, &quot;210021&quot;, &quot;210022&quot;, &quot;210030&quot;, &quot;210031&quot;]}
     w_ad: 0.3
     w_sig: 0.4
     w_cti: 0.3
     signature_impact: 0.7
     signature_likelihood:
-      - {rule_id: [210013, 210022, 210030, 210031], weight: 0.6}
+      - {rule_id: [210013, 210014, 210022, 210030, 210031], weight: 0.6}
       - {rule_id: [210020, 210021], weight: 0.4}
     fusion: {enabled: true, window_minutes: 30, ad_lead_minutes: 10}
     tiers: {tier1_min: 0.15, tier1_max: 0.33, tier2_max: 0.55}
@@ -1380,7 +1380,7 @@ class FusionCorrelator:
 <h2>Allowlist enforcement</h2>
 <p><code>AllowlistGuard</code> implements <a href="SRS.html#SRS-066">SRS-066</a> §7–8, generalised to any scenario that sets <code>allowlist_file</code> in <code>ar.yaml</code> — not only <code>scanning_detection</code>. The allowlist is a Wazuh CDB list; a target present in it declines the mitigation (audit reason <code>allowlist</code>) but does not suppress the underlying alert, detection, or risk scoring. A scenario with no <code>allowlist_file</code> configured allows every target unconditionally. An unreadable allowlist file declines fail-closed (audit reason <code>allowlist_unreadable</code>) rather than fail open, consistent with the rationale in <a href="SRS.html#SRS-066">SRS-066</a> §8: a declined block is recoverable, an executed block against unverified infrastructure is not, within its timeout.</p>
 <h2>Agent resolution</h2>
-<p>Mitigations are dispatched against a Wazuh agent ID, resolved in order: by name, via the Wazuh API, using the context's effective agent; falling back to the alert's own <code>agent.id</code> if that lookup fails or returns nothing. A mitigation whose agent cannot be resolved by either path is skipped and audited as declined (<code>unresolved_target</code>), not silently dropped.</p>
+<p>Mitigations are dispatched against a Wazuh agent ID, resolved in order: the effective agent's ID when the alert or the context events carry it (<code>origin_agent()</code> reads the recorded origin of lines enriched on the manager); else by exact name, via the Wazuh API (<code>get_agent_id_by_name</code>, which ignores substring hits of the API's <code>search</code>); else the alert's own <code>agent.id</code>, but only when the alert agent is the effective agent, so an event enriched on the manager is never acted on there. A mitigation whose agent cannot be resolved by any of these is skipped and audited as declined (<code>unresolved_target</code>), not silently dropped.</p>
 <h2>Audit log format</h2>
 <p>All stages log human-readable lines (<code>&lt;time&gt; [LEVEL] &lt;message&gt; {json}</code>) to <code>/var/ossec/logs/active-responses.log</code> (<code>AR_LOG_FILE</code>), including the risk components, the planned and withheld actions, the case and the dispatch results.</p>
 <p>In addition, for a scenario that sets <code>allowlist_file</code> in <code>ar.yaml</code> (today <code>scanning_detection</code>), every action outcome — executed, declined for any reason, or a decision with nothing planned — produces one audit entry, written as a single line to the same file in the format native Wazuh active response scripts use, so it decodes through Wazuh's shipped <code>ar_log_json</code> decoder (rule 650) without a RADAR-specific decoder. Each entry carries at minimum <code>decision_id</code>, <code>rule_id</code>, <code>source_ip</code>, <code>action</code>, <code>tier</code>, <code>result</code> (<code>executed</code> or <code>declined</code>), and, where applicable, <code>reason</code>. Scenarios without an <code>allowlist_file</code> write no such entries.</p>
@@ -2029,6 +2029,10 @@ The resulting flow has two decoding passes:</p>
 <tr>
 <td><code>burst</code></td>
 <td>Failed logins above <code>fail_threshold</code> within <code>burst_window_seconds</code>, same user — rule 210013</td>
+</tr>
+<tr>
+<td><code>invalid_burst</code></td>
+<td><code>invalid_burst_attempts</code> (7) failed logins within <code>burst_window_seconds</code> for a user that does not exist on the endpoint, two <code>sshd</code> lines per attempt — rule 210014</td>
 </tr>
 <tr>
 <td><code>failed_travel</code></td>
@@ -3235,7 +3239,7 @@ scenarios:
 <p>Wazuh stops at the first top-level rule that matches, so with several AD scenarios deployed only the first-loaded catch-all (100300, 210039 or 100320) fires. Trigger rules therefore use <code>if_group radar_ad_received</code>, never <code>if_sid</code> of their own catch-all. <code>&lt;match&gt;</code> is a substring match on the trigger name: trigger names must not contain one another (<code>SuspiciousLogin-OffHour-Detected</code> for 210040, <code>SuspiciousLogin-OffHours-Rule-Detected</code> for 210041).</p>
 <h3>Frequency and correlation rules</h3>
 <ul>
-<li>Same-entity bursts: <code>frequency</code>/<code>timeframe</code> with <code>if_matched_sid</code> and <code>same_user</code> (210013) or <code>same_field</code> (210031 on <code>office365.UserId</code>, 100825 on <code>src_ip</code>).</li>
+<li>Same-entity bursts: <code>frequency</code>/<code>timeframe</code> with <code>if_matched_sid</code> and <code>same_user</code> (210013) or <code>same_field</code> (210014 on <code>radar_origin_agent_id</code>, 210031 on <code>office365.UserId</code>, 100825 on <code>src_ip</code>).</li>
 <li>Sequence correlation: <code>if_sid</code> of the later event plus <code>if_matched_sid</code> of the earlier one (210022: impossible-travel success after failures).</li>
 <li>Multi-indicator confirmation (scanning): an anchor rule per ordered pair of indicator groups (<code>if_group</code> of the current indicator, <code>if_matched_group</code> or <code>if_matched_sid</code> of another, <code>same_field</code> <code>src_ip</code>, <code>timeframe</code> 300), and one confirmation rule (100830) that is the child of all anchors.</li>
 </ul>
@@ -3306,6 +3310,8 @@ scenarios:
 5760 (stock sshd failure)
 ├── 210013  ≥ frequency 5 in 60 s, same user, level 8
 └── 210022  (with 210021) frequency 4 in 300 s, same user, level 12
+5710 (stock sshd invalid user)
+└── 210014  ≥ frequency 5 in 60 s, same radar_origin_agent_id, level 8
 authentication_success / authentication_failed
 ├── 210021 / 210020  geo-velocity &gt; 900 km/h, level 10
 └── 100900 / 100901  non-whitelisted country, level 10

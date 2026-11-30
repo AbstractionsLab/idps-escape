@@ -48,11 +48,13 @@ def main() -> None:
     try:
         import maxminddb
 
+        from enrichment import origin_agent_from_alert
         from web_enrichment import enrich_web_access
 
         city_reader = maxminddb.open_database(CITY_DB_PATH)
         asn_reader = maxminddb.open_database(ASN_DB_PATH)
-        tail = enrich_web_access(city_reader, asn_reader, full_log)
+        origin_id, origin_name = origin_agent_from_alert(alert)
+        tail = enrich_web_access(city_reader, asn_reader, full_log, origin_id, origin_name)
     except Exception:
         log_error(f"web enrichment failed for alert {alert.get('id')}:\n{traceback.format_exc()}")
         return

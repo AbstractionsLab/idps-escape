@@ -1156,3 +1156,172 @@ if __name__ == "__main__":
 def test_linux_resource_utilization_has_its_own_incident_title(radar_ar, mock_logger):
     client = radar_ar.DecipherClient(mock_logger)
     assert client._incident_title("linux_resource_utilization") == "RADAR: abnormal CPU/memory utilization"
+
+# ---------------------------------------------------------------------------
+# Enriched events are re-ingested on the manager (agent 000). The effective
+# agent -- and so the active response target -- must be the agent the login or
+# web request really came from.
+# ---------------------------------------------------------------------------
+
+MANAGER = {"id": "000", "name": "wazuh.manager"}
+
+
+def _enriched_alert(agent=MANAGER, origin_id="002", origin_name="web01", decoded=True, full_log=None):
+    data = {"srcip": "203.0.113.7", "dstuser": "bob", "radar_country": "RU"}
+    if decoded:
+        data.update(radar_origin_agent_id=origin_id, radar_origin_agent_name=origin_name)
+    if full_log is None:
+        full_log = ("Nov 27 10:00:00 web01 sshd[1]: Accepted password for bob from 203.0.113.7 port 22 ssh2 "
+                    "RADAR outcome='success' asn='1' asn_placeholder_flag='false' country='RU' region='' city='' "
+                    "geo_velocity_kmh='0.000' country_change_i='0' asn_novelty_i='0' "
+                    f"origin_agent_id='{origin_id}' origin_agent_name='{origin_name}'")
+    return {"agent": dict(agent), "timestamp": "2026-11-27T10:00:00.000+0000", "full_log": full_log, "data": data,
+            "rule": {"id": "100900", "level": 10}}
+
+
+class TestOriginAgent:
+    def test_real_agent_alert_is_returned_untouched(self, radar_ar):
+        alert = _enriched_alert(agent={"id": "005", "name": "db01"})
+        assert radar_ar.origin_agent(alert) == ("005", "db01")
+
+    def test_manager_alert_uses_decoded_fields(self, radar_ar):
+        assert radar_ar.origin_agent(_enriched_alert()) == ("002", "web01")
+
+    def test_manager_alert_falls_back_to_full_log_tail(self, radar_ar):
+        assert radar_ar.origin_agent(_enriched_alert(decoded=False)) == ("002", "web01")
+
+    def test_web_style_tail_in_full_log(self, radar_ar):
+        log = '1.2.3.4 - - [x] "GET / HTTP/1.1" 200 1 RADAR country="FR" region="" city="" lat="" lon="" origin_agent_id="003" origin_agent_name="web02"'
+        assert radar_ar.origin_agent(_enriched_alert(decoded=False, full_log=log)) == ("003", "web02")
+
+    def test_manager_event_without_origin_stays_the_manager(self, radar_ar):
+        alert = _enriched_alert(decoded=False, full_log="Nov 27 sshd[1]: Accepted password for bob from 1.1.1.1 port 22 ssh2")
+        assert radar_ar.origin_agent(alert) == ("000", "wazuh.manager")
+
+    def test_origin_tag_is_ignored_on_alerts_from_real_agents(self, radar_ar):
+        """A compromised agent cannot redirect actions by forging the tag in its own log."""
+        alert = _enriched_alert(agent={"id": "005", "name": "db01"})
+        assert radar_ar.origin_agent(alert) == ("005", "db01")
+
+    def test_forged_tag_in_the_middle_of_the_log_is_ignored(self, radar_ar):
+        log = ("sshd[1]: Failed password for invalid user x origin_agent_id='001' origin_agent_name='victim' from 1.1.1.1 port 22 ssh2 "
+               "RADAR outcome='failure' origin_agent_id='002' origin_agent_name='web01'")
+        assert radar_ar.origin_agent(_enriched_alert(decoded=False, full_log=log)) == ("002", "web01")
+
+    @pytest.mark.parametrize("bad", ["we b", "web01;rm", "-lead", "", "a'b"])
+    def test_invalid_origin_name_is_rejected(self, radar_ar, bad):
+        alert = _enriched_alert(origin_name=bad, decoded=True, full_log="x")
+        assert radar_ar.origin_agent(alert) == ("000", "wazuh.manager")
+
+    def test_invalid_origin_id_is_dropped_but_name_kept(self, radar_ar):
+        assert radar_ar.origin_agent(_enriched_alert(origin_id="0x2")) == ("", "web01")
+
+    def test_alert_without_agent(self, radar_ar):
+        assert radar_ar.origin_agent({}) == ("", "")
+
+
+class TestEffectiveAgentForEnrichedAlerts:
+    @pytest.mark.parametrize("cls", ["GeoipDetection", "SuspiciousLogin"])
+    def test_signature_alert_effective_agent_is_the_origin(self, radar_ar, cls):
+        strategy = getattr(radar_ar, cls)(Mock(), Mock())
+        s = {"name": "x", "detection": "signature", "config": {}, "alert": _enriched_alert()}
+        assert strategy.resolve_effective_agent_name(s, []) == "web01"
+        assert strategy.resolve_effective_agent_id(s, [], "web01") == "002"
+
+    def test_context_query_targets_the_origin_agent(self, radar_ar):
+        os_client = Mock(indices="wazuh-alerts-*")
+        os_client.search.return_value = [{"agent": {"id": "002", "name": "web01"}, "data": {"srcip": "203.0.113.7"}}]
+        strategy = radar_ar.GeoipDetection(Mock(), os_client)
+        s = {"name": "geoip_detection", "detection": "signature", "config": {}, "alert": _enriched_alert()}
+        ctx = strategy.collect_context(s)
+        query = os_client.search.call_args.args[1]
+        assert {"term": {"agent.name": "web01"}} in query["query"]["bool"]["filter"]
+        assert ctx["effective_agent"] == "web01" and ctx["effective_agent_id"] == "002"
+
+    def test_alert_from_a_real_agent_is_unchanged(self, radar_ar):
+        strategy = radar_ar.GeoipDetection(Mock(), Mock())
+        s = {"name": "x", "detection": "signature", "config": {}, "alert": _enriched_alert(agent={"id": "005", "name": "db01"})}
+        assert strategy.resolve_effective_agent_name(s, []) == "db01"
+        assert strategy.resolve_effective_agent_id(s, [], "db01") == "005"
+
+    def test_event_that_really_is_on_the_manager_targets_the_manager(self, radar_ar):
+        strategy = radar_ar.GeoipDetection(Mock(), Mock())
+        alert = _enriched_alert(origin_id="000", origin_name="wazuh.manager")
+        s = {"name": "x", "detection": "signature", "config": {}, "alert": alert}
+        assert strategy.resolve_effective_agent_name(s, []) == "wazuh.manager"
+        assert strategy.resolve_effective_agent_id(s, [], "wazuh.manager") == "000"
+
+    def test_ad_effective_agent_attributes_enriched_copies_to_their_origin(self, radar_ar):
+        """Enriched re-alerts (agent 000) must not make the manager the busiest agent."""
+        strategy = radar_ar.SuspiciousLogin(Mock(), Mock())
+        enriched = {"agent": dict(MANAGER), "data": {"radar_origin_agent_id": "002", "radar_origin_agent_name": "web01"}}
+        events = [enriched, enriched, {"agent": {"id": "002", "name": "web01"}}, {"agent": {"id": "005", "name": "db01"}}]
+        s = {"name": "suspicious_login", "detection": "ad", "config": {},
+             "alert": {"agent": {"id": "010", "name": "ad-webhook"}, "data": {"entity_keyword": "bob"}}}
+        assert strategy.resolve_effective_agent_name(s, events) == "web01"
+        assert strategy.resolve_effective_agent_id(s, events, "web01") == "002"
+
+    def test_analyze_payload_target_host_is_the_origin(self, radar_ar):
+        for cls in ("GeoipDetection", "SuspiciousLogin"):
+            strategy = getattr(radar_ar, cls)(Mock(), Mock())
+            s = {"name": "x", "detection": "signature", "config": {}, "alert": _enriched_alert()}
+            payload = strategy.build_analyze_payload(s, {"iocs": {}, "effective_agent": ""})
+            assert payload["target_host"] == "web01"
+
+    def test_ioc_agent_is_the_origin_not_the_manager(self, radar_ar):
+        iocs = radar_ar.IOCExtractor().extract(_enriched_alert(), [])
+        assert iocs["agent"] == ["web01"]
+
+
+class TestMitigationTargetsOriginAgent:
+    def _decision(self, context, alert=None):
+        return {"scenario": {"config": {}, "alert": alert or _enriched_alert()},
+                "context": {"iocs": {"user": ["bob"]}, **context}, "target_ip": "203.0.113.7"}
+
+    def test_active_response_goes_to_the_origin_agent_id(self, radar_ar, mock_logger):
+        api = Mock()
+        ex = radar_ar.ActionExecutor(mock_logger, api)
+        ex._execute_mitigation(self._decision({"effective_agent": "web01", "effective_agent_id": "002"}), "firewall-drop")
+        assert api.send_active_response.call_args.args[0] == "002"
+        api.get_agent_id_by_name.assert_not_called()
+
+    def test_name_lookup_is_used_when_the_id_is_unknown(self, radar_ar, mock_logger):
+        api = Mock()
+        api.get_agent_id_by_name.return_value = "002"
+        ex = radar_ar.ActionExecutor(mock_logger, api)
+        ex._execute_mitigation(self._decision({"effective_agent": "web01"}), "firewall-drop")
+        assert api.send_active_response.call_args.args[0] == "002"
+
+    def test_never_falls_back_to_the_manager(self, radar_ar, mock_logger):
+        api = Mock()
+        api.get_agent_id_by_name.side_effect = RuntimeError("api down")
+        ex = radar_ar.ActionExecutor(mock_logger, api)
+        out = ex._execute_mitigation(self._decision({"effective_agent": "web01"}), "firewall-drop")
+        assert out == []
+        api.send_active_response.assert_not_called()
+
+    def test_falls_back_to_alert_agent_when_it_is_the_effective_agent(self, radar_ar, mock_logger):
+        api = Mock()
+        api.get_agent_id_by_name.return_value = None
+        alert = _enriched_alert(agent={"id": "002", "name": "web01"})
+        ex = radar_ar.ActionExecutor(mock_logger, api)
+        ex._execute_mitigation(self._decision({"effective_agent": "web01"}, alert), "firewall-drop")
+        assert api.send_active_response.call_args.args[0] == "002"
+
+
+class TestGetAgentIdByName:
+    def _client(self, radar_ar, items, mock_logger):
+        client = radar_ar.WazuhApiClient.__new__(radar_ar.WazuhApiClient)
+        client.base_url, client.verify_ssl, client.timeout = "https://m:55000", False, 5
+        client.logger = mock_logger
+        client._authenticate = lambda: "tok"
+        client._requests = Mock()
+        client._requests.get.return_value.json.return_value = {"data": {"affected_items": items}}
+        return client
+
+    def test_exact_name_wins_over_substring_hits(self, radar_ar, mock_logger):
+        items = [{"id": "011", "name": "web011"}, {"id": "002", "name": "web01"}]
+        assert self._client(radar_ar, items, mock_logger).get_agent_id_by_name("web01") == "002"
+
+    def test_no_exact_match_means_no_agent(self, radar_ar, mock_logger):
+        assert self._client(radar_ar, [{"id": "011", "name": "web011"}], mock_logger).get_agent_id_by_name("web01") is None

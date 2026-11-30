@@ -8,7 +8,7 @@ links:
 normative: true
 ref: ''
 release: Alpha
-reviewed: ogTXYskn3CWX4j41bOqhnpK_k9h8N_DXp1TA5PWKd9s=
+reviewed: hkYlxx7GjtkeE2URJsV6YsnICvTvajsdU2lKfhjUztw=
 version: '0.1'
 ---
 
@@ -52,7 +52,7 @@ GeoIP detection is a **signature-based** scenario with no anomaly detector. It r
 - Rules 100900, 100901 and 100903 invoke the `radar_ar_geoip` command (`radar_ar.py`) on the manager.
 
 ### 7. Active response processing (LARC-026)
-- Scenario `geoip_detection`, detection `signature`; context: the alert agent's events in the last `delta_signature_minutes`.
+- Scenario `geoip_detection`, detection `signature`; context: the originating endpoint's events (the alert agent, or the endpoint recorded in a line enriched on the manager, LARC-026) in the last `delta_signature_minutes`.
 - No DECIPHER analysis endpoint: $T = 0$.
 - Risk: $R = 1.0 \cdot (0.9 \times 0.6) = 0.54$ for the bound rules, Tier 2 with the default boundaries.
 - Tier 1 and above: email and, if DECIPHER is reachable, a Flowintel case. Tier 2 and 3: `firewall-drop` of the alert's source IP when `allow_mitigation` is true (shipped value), unless the IP is protected by `global.never_block`.

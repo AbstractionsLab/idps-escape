@@ -3437,13 +3437,13 @@ grep -c 'with-radar' /var/ossec/etc/decoders/0310-ssh.xml
 </ul>
 <pre><code>grep -o 'rule id=&quot;[0-9]*&quot;' /var/ossec/etc/rules/a3-suspicious-login.xml
 </code></pre>
-<p>to ensure rules 210013, 210020, 210021, 210022, 210030, 210031, 210039, 210040 and 210041 are present.</p>
+<p>to ensure rules 210013, 210014, 210020, 210021, 210022, 210030, 210031, 210039, 210040 and 210041 are present.</p>
 <ul>
 <li><strong>2.4</strong> The rules are bound to the RADAR active response:</li>
 </ul>
 <pre><code>grep -A20 'RADAR: suspicious_login BEGIN' /var/ossec/etc/ossec.conf
 </code></pre>
-<p>to ensure the <code>radar_ar_suspicious_login</code> command runs <code>radar_ar.py</code> with <code>&lt;location&gt;server&lt;/location&gt;</code> for <code>&lt;rules_id&gt;210013,210020,210021,210022,210030,210031,210040,210041&lt;/rules_id&gt;</code>, and <code>lock_user_linux.sh</code> is declared.</p>
+<p>to ensure the <code>radar_ar_suspicious_login</code> command runs <code>radar_ar.py</code> with <code>&lt;location&gt;server&lt;/location&gt;</code> for <code>&lt;rules_id&gt;210013,210014,210020,210021,210022,210030,210031,210040,210041&lt;/rules_id&gt;</code>, and <code>lock_user_linux.sh</code> is declared.</p>
 <ul>
 <li><strong>2.5</strong> The manager-side enrichment is installed and wired:</li>
 </ul>
@@ -3920,14 +3920,14 @@ tail -3 /var/log/radar/log_volume_metric.log
 <h2>Test steps</h2>
 <ol>
 <li>Copy <code>radar/radar-test-framework/simulate/scenarios/suspicious_login.py</code> to the endpoint. Edit its <code>CONFIG</code> if needed (<code>log_path</code>, default <code>/var/log/auth.log</code>; <code>hostname</code>).</li>
-<li>On the endpoint, run every case (<code>burst</code>, <code>travel</code>, <code>failed_travel</code>, <code>composite</code>, <code>benign</code>):
+<li>On the endpoint, run every case (<code>burst</code>, <code>invalid_burst</code>, <code>travel</code>, <code>failed_travel</code>, <code>composite</code>, <code>benign</code>):
    <code>bash
    sudo python3 suspicious_login.py</code>
    or one case, e.g. <code>sudo python3 suspicious_login.py burst</code>.</li>
 </ol>
 <h2>Expected outcome</h2>
 <p>2.1. The script prints, for each case, the rules it expects and ends with <code>suspicious_login simulation completed</code>.</p>
-<p>2.2. In the Wazuh Dashboard Discover page, for the endpoint: <code>burst</code> raises 210013 (level 8), <code>travel</code> 210021 (level 10), <code>failed_travel</code> 210020 (level 10), <code>composite</code> 210022 (level 12), and <code>benign</code> none of these rules.</p>
+<p>2.2. In the Wazuh Dashboard Discover page, for the endpoint: <code>burst</code> raises 210013 (level 8), <code>invalid_burst</code> 210014 (level 8, after seven attempts), <code>travel</code> 210021 (level 10), <code>failed_travel</code> 210020 (level 10), <code>composite</code> 210022 (level 12), and <code>benign</code> none of these rules.</p>
 <p>2.3. In the Wazuh manager, check each decision:</p>
 <pre><code class="language-bash">docker exec wazuh.manager grep -E &quot;Scenario identified|Risk computed|Actions planned|Wazuh Active Response dispatched&quot; /var/ossec/logs/active-responses.log | tail -20
 </code></pre>
@@ -3960,7 +3960,7 @@ tail -3 /var/log/radar/log_volume_metric.log
 </li>
 </ul>
 </li>
-<li>With the shipped <code>ar.yaml</code>, a signature alert alone scores at most 0.468 and never reaches Tier 3: Tier 2 needs a CTI score of at least 0.54 (210013, 210022) or 0.73 (210020, 210021). Tier 3 with fusion is covered by <a href="./TST.html#TST-075">TST-075</a>.</li>
+<li>With the shipped <code>ar.yaml</code>, a signature alert alone scores at most 0.468 and never reaches Tier 3: Tier 2 needs a CTI score of at least 0.54 (210013, 210014, 210022) or 0.73 (210020, 210021). Tier 3 with fusion is covered by <a href="./TST.html#TST-075">TST-075</a>.</li>
 <li>Mitigation targets are only the alert's own source IP and users.</li>
 <li>Mitigation check on the agent:<ul>
 <li><code>firewall-drop</code>: the alert's source IP is blocked.</li>
@@ -7187,9 +7187,9 @@ sudo ./uninstall-agent.sh --purge-data
    - the appended tail is matched by the success, failure and invalid-user decoder expressions of <code>0310-ssh.xml</code>, which the tests reproduce.</li>
 <li>The command prints nothing (exit status 1): no <code>.mmdb</code> file is tracked.</li>
 <li>The health check reports <code>OK</code> for the integration files, both GeoLite2 databases and <code>maxminddb</code>, <code>OK</code> or, before any login has been enriched, <code>WARN</code> for <code>user_state.sqlite3</code>, and <code>OK - enrichment_errors.log empty/absent</code>.</li>
-<li>Each simulated SSH line appears in <code>enriched_auth.log</code> followed by a <code>RADAR outcome='…' asn='…' … country='…' … geo_velocity_kmh='…' country_change_i='…' asn_novelty_i='…'</code> tail; for the <code>travel</code> case the second and third logins have <code>country_change_i='1'</code> and a velocity above 900 km/h, and for <code>benign</code> the second login has no country change. The corresponding rules of <a href="SRS.html#SRS-051">SRS-051</a> fire on the enriched lines.</li>
+<li>Each simulated SSH line appears in <code>enriched_auth.log</code> followed by a <code>RADAR outcome='…' asn='…' … country='…' … geo_velocity_kmh='…' country_change_i='…' asn_novelty_i='…' origin_agent_id='…' origin_agent_name='…'</code> tail, the origin fields naming the endpoint's agent ID and name; for the <code>travel</code> case the second and third logins have <code>country_change_i='1'</code> and a velocity above 900 km/h, and for <code>benign</code> the second login has no country change. The corresponding rules of <a href="SRS.html#SRS-051">SRS-051</a> fire on the enriched lines.</li>
 <li>With the City database missing, the health check reports <code>FAIL</code> for <code>GeoLite2-City.mmdb</code>; after restoring it, <code>OK</code> again.</li>
-<li>The <code>web_ip</code> line appears in <code>enriched_web_access.log</code> with a <code>RADAR country="…" region="…" city="…" lat="…" lon="…"</code> tail; the <code>web_private</code> line is not enriched.</li>
+<li>The <code>web_ip</code> line appears in <code>enriched_web_access.log</code> with a <code>RADAR country="…" region="…" city="…" lat="…" lon="…" origin_agent_id="…" origin_agent_name="…"</code> tail naming the endpoint's agent; the <code>web_private</code> line is not enriched.</li>
 <li>The error log has no entry written during the test, except for logins processed while the database was missing in step 5.</li>
 </ol>
 <p>The web-access enrichment (<code>radar/manager-enrichment/web_enrichment.py</code>, <code>custom-radar-web-enrich</code>) has no automated test; step 6 is its only verification.</p>

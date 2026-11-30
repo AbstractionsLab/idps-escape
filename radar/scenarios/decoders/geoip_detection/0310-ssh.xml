@@ -218,21 +218,21 @@
 <decoder name="sshd-success-with-radar">
   <parent>sshd</parent>
   <prematch type="pcre2">^Accepted</prematch>
-  <regex type="pcre2" offset="after_prematch">^ \S+ for (.+) from ([0-9A-Fa-f:.]+) port (\d+)(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$</regex>
-  <order>user, srcip, srcport, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i</order>
+  <regex type="pcre2" offset="after_prematch">^ \S+ for (.+) from ([0-9A-Fa-f:.]+) port (\d+)(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' origin_agent_id='([^']*)' origin_agent_name='([^']*)'$</regex>
+  <order>user, srcip, srcport, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i, radar_origin_agent_id, radar_origin_agent_name</order>
   <fts>name, user, location</fts>
 </decoder>
 
 <decoder name="ssh-invfailed-with-radar">
   <parent>sshd</parent>
   <prematch type="pcre2">^Failed \S+ for (?:invalid|illegal) user</prematch>
-  <regex type="pcre2" offset="after_prematch"> (.+) from ([0-9A-Fa-f:.]+) port \d+(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$</regex>
-  <order>srcuser, srcip, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i</order>
+  <regex type="pcre2" offset="after_prematch"> (.+) from ([0-9A-Fa-f:.]+) port \d+(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' origin_agent_id='([^']*)' origin_agent_name='([^']*)'$</regex>
+  <order>srcuser, srcip, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>
 
 <decoder name="ssh-failed-with-radar">
   <parent>sshd</parent>
   <prematch type="pcre2">^Failed \S+ </prematch>
-  <regex type="pcre2" offset="after_prematch">^for (.+) from ([0-9A-Fa-f:.]+) port (\d+)(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)'$</regex>
-  <order>user, srcip, srcport, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i</order>
+  <regex type="pcre2" offset="after_prematch">^for (.+) from ([0-9A-Fa-f:.]+) port (\d+)(?: ssh2(?:: .*)?)? RADAR outcome='([^']*)' asn='([^']*)' asn_placeholder_flag='([^']*)' country='([^']*)' region='([^']*)' city='([^']*)' geo_velocity_kmh='([^']*)' country_change_i='([^']*)' asn_novelty_i='([^']*)' origin_agent_id='([^']*)' origin_agent_name='([^']*)'$</regex>
+  <order>user, srcip, srcport, radar_outcome, radar_asn, radar_asn_placeholder_flag, radar_country, radar_region, radar_city, radar_geo_velocity_kmh, radar_country_change_i, radar_asn_novelty_i, radar_origin_agent_id, radar_origin_agent_name</order>
 </decoder>

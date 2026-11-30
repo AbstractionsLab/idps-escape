@@ -6,7 +6,7 @@ links:
 - MRS-007: T_irYXTjWbTLRStypNV_lJ0NrCpz_1UXPGaQK7pMs2k=
 normative: true
 ref: ''
-reviewed: FwT500JotVw0F5ZHjI1Bj8d-lRS_7tVIEK1HE79sxIc=
+reviewed: cx-B6BBNdtrUja0DBlXruyD7GVogV5zQW3kDVHkKMqs=
 ---
 
 # RADAR manager-side enrichment architecture
@@ -93,12 +93,14 @@ note right of enrich
   **Authentication tail fields**
   outcome, asn, asn_placeholder_flag,
   country, region, city, geo_velocity_kmh,
-  country_change_i, asn_novelty_i
+  country_change_i, asn_novelty_i,
+  origin_agent_id, origin_agent_name
 end note
 
 note right of web
   **Web tail fields**
-  country, region, city, lat, lon
+  country, region, city, lat, lon,
+  origin_agent_id, origin_agent_name
 end note
 
 @enduml

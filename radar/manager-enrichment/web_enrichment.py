@@ -35,11 +35,17 @@ def extract_srcip(full_log: str):
     return None
 
 
-def format_web_radar_tail(country: str, region: str, city: str, lat, lon) -> str:
-    return f' RADAR country="{country}" region="{region}" city="{city}" lat="{lat if lat is not None else ""}" lon="{lon if lon is not None else ""}"'
+def format_web_radar_tail(country: str, region: str, city: str, lat, lon,
+                          origin_agent_id: str = "", origin_agent_name: str = "") -> str:
+    return (
+        f' RADAR country="{country}" region="{region}" city="{city}" '
+        f'lat="{lat if lat is not None else ""}" lon="{lon if lon is not None else ""}" '
+        f'origin_agent_id="{origin_agent_id}" origin_agent_name="{origin_agent_name}"'
+    )
 
 
-def enrich_web_access(city_reader, asn_reader, full_log: str) -> str | None:
+def enrich_web_access(city_reader, asn_reader, full_log: str,
+                      origin_agent_id: str = "", origin_agent_name: str = "") -> str | None:
     if '"' not in full_log or "HTTP/" not in full_log:
         return None
 
@@ -48,4 +54,4 @@ def enrich_web_access(city_reader, asn_reader, full_log: str) -> str | None:
         return None
 
     country, region, city, lat, lon, _asn = geo_lookup(city_reader, asn_reader, srcip)
-    return format_web_radar_tail(country, region, city, lat, lon)
+    return format_web_radar_tail(country, region, city, lat, lon, origin_agent_id, origin_agent_name)
